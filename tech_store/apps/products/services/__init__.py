@@ -1,0 +1,1 @@
+from .product_service import apply_product_filters

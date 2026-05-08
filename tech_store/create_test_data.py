@@ -10,7 +10,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(BASE_DIR)
 
 # Set biến môi trường cho Django
-os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'tech_store.settings')
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'core.settings')
 
 # Khởi tạo Django
 django.setup()
@@ -20,29 +20,11 @@ from django.utils import timezone
 from django.contrib.auth.hashers import make_password
 from faker import Faker
 
-# Import models - Thử với nhiều tên app khác nhau
-try:
-    from api.models import (
-        User, Branch, ProductCategory, Product, ProductStock,
-        Order, OrderItem, RepairTicket, Warranty, WorkLog, RepairStep, RepairStepUse
-    )
-
-    print("✓ Import models từ 'api' thành công")
-except ImportError:
-    try:
-        from techapp.models import (
-            User, Branch, ProductCategory, Product, ProductStock,
-            Order, OrderItem, RepairTicket, Warranty, WorkLog, RepairStep, RepairStepUse
-        )
-
-        print("✓ Import models từ 'techapp' thành công")
-    except ImportError:
-        from core.models import (
-            User, Branch, ProductCategory, Product, ProductStock,
-            Order, OrderItem, RepairTicket, Warranty, WorkLog, RepairStep, RepairStepUse
-        )
-
-        print("✓ Import models từ 'core' thành công")
+# Import models theo cấu trúc apps mới
+from apps.users.models import User, Branch, StaffProfile
+from apps.products.models import Category, Product, ProductStock
+from apps.orders.models import Order, OrderItem, Warranty
+from apps.repairs.models import RepairTicket, WorkLog, RepairStep, RepairStepUse
 
 # Khởi tạo Faker với tiếng Việt
 fake = Faker('vi_VN')
@@ -91,7 +73,7 @@ def create_categories():
 
     categories = []
     for cat_data in categories_data:
-        cat, created = ProductCategory.objects.get_or_create(
+        cat, created = Category.objects.get_or_create(
             name=cat_data['name'],
             defaults={'description': cat_data['description']}
         )
@@ -144,9 +126,20 @@ def create_users(branches, n=30):
             last_name=fake.last_name(),
             role=role,
             phone=fake.phone_number()[:15],  # Giới hạn độ dài
-            branch=branch,
             is_active=True
         )
+
+        if role in ['saler', 'receptionist', 'technician', 'branch_manager', 'admin']:
+            StaffProfile.objects.create(
+                user=user,
+                branch=branch,
+                employee_code=f"EMP{user.id:05d}",
+                full_name=f"{user.first_name} {user.last_name}".strip(),
+                position='manager' if role == 'branch_manager' else role,
+                working_methods=random.choice(['part_time', 'full_time']),
+                employment_status='working',
+            )
+
         users.append(user)
         created_count += 1
 
@@ -289,8 +282,7 @@ def create_orders(users, products, n=50):
             customer=random.choice(customers),
             saler=random.choice(saler_staff),
             total_amount=0,  # Sẽ update sau
-            status=random.choice(['unpaid', 'paid', 'cancelled']),
-            created_at=fake.date_time_between(start_date='-3M', end_date='now')
+            payment_status=random.choice(['unpaid', 'paid', 'cancelled']),
         )
 
         # Tạo order items
@@ -316,7 +308,7 @@ def create_orders(users, products, n=50):
             total += item_total
 
             # Tạo warranty nếu đã thanh toán
-            if order.status == 'paid':
+            if order.payment_status == 'paid':
                 Warranty.objects.create(
                     order=order,
                     product=product,
@@ -359,20 +351,19 @@ def create_repair_tickets(users, products, branches, n=30):
         product = random.choice(products[:50]) if products and random.random() > 0.3 else None
 
         repair_status = random.choice(['reception', 'repairing', 'completed', 'cancelled'])
-        paid_status = random.choice(['unpaid', 'paid']) if repair_status == 'completed' else 'unpaid'
+        payment_status = random.choice(['unpaid', 'paid']) if repair_status == 'completed' else 'unpaid'
 
         ticket = RepairTicket.objects.create(
             customer=customer,
             receptionist=receptionist,
             product=product,
-            product_decription=fake.text(max_nb_chars=100) if not product else '',
+            product_description=fake.text(max_nb_chars=100) if not product else '',
             repair_status=repair_status,
             issue_decrpition=fake.text(max_nb_chars=200),
             estimated_cost=random.randint(100000, 2000000) if random.random() > 0.3 else None,
             actual_cost=random.randint(100000,
                                        2000000) if repair_status == 'completed' and random.random() > 0.3 else None,
-            paid_status=paid_status,
-            created_at=fake.date_time_between(start_date='-1M', end_date='now')
+            payment_status=payment_status,
         )
 
         # Tạo work log nếu đang sửa chữa hoặc đã hoàn thành
@@ -446,7 +437,7 @@ def clear_data():
         Order.objects.all().delete()
         ProductStock.objects.all().delete()
         Product.objects.all().delete()
-        ProductCategory.objects.all().delete()
+        Category.objects.all().delete()
         User.objects.filter(is_superuser=False).delete()
         Branch.objects.all().delete()
 
