@@ -42,6 +42,7 @@ urlpatterns = [
     path('api/', include('apps.repairs.urls')),
     path('api/', include('apps.queues.urls')),
     path('api/', include('apps.notifications.urls')),
+    path('api/', include('apps.invoices.urls')),
     re_path(r'^swagger(?P<format>\.json|\.yaml)$',
             schema_view.without_ui(cache_timeout=0),
             name='schema-json'),

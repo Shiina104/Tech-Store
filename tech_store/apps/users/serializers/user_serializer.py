@@ -17,7 +17,6 @@ class StaffProfileSerializer(serializers.ModelSerializer):
             "gender",
             "birthday",
             "address",
-            "position",
             "department",
             "branch",
             "branch_joined_date",
@@ -80,7 +79,6 @@ class StaffProfileManageSerializer(serializers.ModelSerializer):
             "gender",
             "birthday",
             "address",
-            "position",
             "department",
             "branch",
             "branch_joined_date",
@@ -101,7 +99,7 @@ class StaffProfileManageSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         if self.instance is None:
-            required_fields = ["username", "password", "role", "employee_code"]
+            required_fields = ["username", "password", "role"]
             for field in required_fields:
                 if not attrs.get(field):
                     raise serializers.ValidationError({field: "This field is required when creating staff account."})
@@ -157,13 +155,20 @@ class StaffProfileManageSerializer(serializers.ModelSerializer):
 
 
 class UserSerializer(serializers.ModelSerializer):
-    branch = serializers.SerializerMethodField()
     staff_profile = StaffProfileSerializer(read_only=True)
 
     class Meta:
         model = User
-        fields = ("id", "username", "first_name", "last_name", "role", "email", "phone", "avatar", "branch", "staff_profile")
+        fields = ("id", "username", "first_name", "last_name", "role", "email", "phone", "address", "avatar", "staff_profile")
         read_only_fields = ["id"]
+
+    def to_representation(self, instance):
+        ret = super().to_representation(instance)
+        try:
+            ret["avatar"] = instance.avatar.url if instance.avatar else None
+        except Exception:
+            pass
+        return ret
 
     def get_branch(self, obj):
         return obj.branch.id if obj.branch else None

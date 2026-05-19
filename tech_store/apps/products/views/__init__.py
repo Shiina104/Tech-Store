@@ -1,2 +1,2 @@
 from .category_views import CategoryViewSet
-from .product_views import ProductViewSet, StockViewSet
+from .product_views import ProductViewSet, StockLogViewSet, StockViewSet

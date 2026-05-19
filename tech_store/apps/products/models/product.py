@@ -1,5 +1,6 @@
 from django.db import models
 
+from cloudinary.models import CloudinaryField
 from common.models import BaseModel
 from .category import Category
 
@@ -18,7 +19,7 @@ class Product(BaseModel):
 
 class ProductImage(BaseModel):
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name='product_images')
-    image = models.ImageField(upload_to='products/%Y/%m/', blank=False)
+    image = CloudinaryField('image', folder='products', blank=False)
 
     def __str__(self):
         return self.image.url

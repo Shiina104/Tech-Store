@@ -1,16 +1,29 @@
+﻿from django.db.models import Q
 from django.utils import timezone
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
-
+from django.shortcuts import get_object_or_404
+from apps.notifications.services import send_notification
+from apps.invoices.services import create_repair_invoice
 from apps.repairs.models import RepairStep, RepairStepUse, RepairTicket, WorkLog
-from apps.repairs.serializers import RepairStepSerializer, RepairTicketCreateSerializer, RepairTicketQueueSerializer, RepairTicketSerializer, WorkLogSerializer
+from apps.repairs.serializers import (
+    RepairStepSerializer,
+    RepairTicketCreateSerializer,
+    RepairTicketQueueSerializer,
+    RepairTicketSerializer,
+    WorkLogSerializer,
+)
 from common.paginators import BasePaginator
 from common.perms import IsReceptionist, IsReceptionistOrTechnicianOrManager, IsTechnicianOrManager
 
 
 class RepairTicketViewSet(viewsets.ModelViewSet):
-    queryset = RepairTicket.objects.filter(active=True).select_related("customer", "receptionist", "product").all()
+    queryset = (
+        RepairTicket.objects.filter(active=True)
+        .select_related("branch", "customer", "receptionist", "technician", "product")
+        .all()
+    )
     pagination_class = BasePaginator
 
     def get_serializer_class(self):
@@ -21,7 +34,7 @@ class RepairTicketViewSet(viewsets.ModelViewSet):
         return RepairTicketSerializer
 
     def get_permissions(self):
-        if self.action in ["list", "retrieve"]:
+        if self.action in ["list", "retrieve", "customer_purchases"]:
             return [permissions.IsAuthenticated()]
         if self.action == "create":
             return [IsReceptionist()]
@@ -34,11 +47,19 @@ class RepairTicketViewSet(viewsets.ModelViewSet):
         if user.role == "customer":
             queryset = queryset.filter(customer=user)
         elif user.role == "receptionist":
-            queryset = queryset.filter(receptionist=user)
+            if user.branch:
+                queryset = queryset.filter(branch=user.branch).order_by("-created_at")
         elif user.role == "technician":
-            queryset = queryset.filter(repair_ticket_work_logs__technician=user).distinct()
+            mode = self.request.query_params.get("mode", "mine")
+            if mode == "available":
+                queryset = queryset.filter(technician__isnull=True, repair_status="reception").order_by("created_at")
+                if user.branch:
+                    queryset = queryset.filter(branch=user.branch).order_by("created_at")
+            else:
+                queryset = queryset.filter(technician=user).order_by("-created_at")
         elif user.role == "branch_manager":
-            queryset = queryset.filter(receptionist__staff_profile__branch=user.branch)
+            if user.branch:
+                queryset = queryset.filter(branch=user.branch).order_by("-created_at")
 
         repair_status = self.request.query_params.get("repair_status")
         payment_status = self.request.query_params.get("payment_status") or self.request.query_params.get("pair_status")
@@ -48,15 +69,199 @@ class RepairTicketViewSet(viewsets.ModelViewSet):
         if payment_status:
             queryset = queryset.filter(payment_status=payment_status)
 
-        return queryset.order_by("-created_at")
+        search = self.request.query_params.get("search")
+        if search:
+            queryset = queryset.filter(
+                Q(customer_name__icontains=search) |
+                Q(customer_phone__icontains=search) |
+                Q(customer__first_name__icontains=search) |
+                Q(customer__last_name__icontains=search)
+            )
+
+        return queryset
+
+    def perform_create(self, serializer):
+        user = self.request.user
+        customer = serializer.validated_data.get("customer")
+
+        customer_name = serializer.validated_data.get("customer_name")
+        if not customer_name and customer:
+            full = f"{customer.first_name} {customer.last_name}".strip()
+            customer_name = full or customer.username
+
+        customer_phone = serializer.validated_data.get("customer_phone")
+        if not customer_phone and customer and hasattr(customer, "phone"):
+            customer_phone = customer.phone
+
+        branch = serializer.validated_data.get("branch") or getattr(user, "branch", None)
+
+        serializer.save(
+            receptionist=user,
+            branch=branch,
+            customer_name=customer_name,
+            customer_phone=customer_phone,
+        )
+
+    @action(methods=["post"], detail=True, url_path="accept")
+    def accept(self, request, pk=None):
+        """Technician accepts an unassigned repair ticket."""
+        ticket = get_object_or_404(RepairTicket, pk=pk, active=True)
+
+        if ticket.technician_id:
+            return Response(
+                {"error": "Phi\u1ebfu n\u00e0y \u0111\u00e3 \u0111\u01b0\u1ee3c k\u1ef9 thu\u1eadt vi\u00ean kh\u00e1c nh\u1eadn"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if ticket.repair_status != "reception":
+            return Response(
+                {"error": f"Phi\u1ebfu \u0111ang \u1edf tr\u1ea1ng th\u00e1i '{ticket.get_repair_status_display()}', kh\u00f4ng th\u1ec3 nh\u1eadn"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        ticket.technician = request.user
+        ticket.repair_status = "repairing"
+        ticket.save()
+
+        WorkLog.objects.create(technician=request.user, repair_ticket=ticket)
+
+        if ticket.customer:
+            send_notification(
+                user=ticket.customer,
+                title="K\u1ef9 thu\u1eadt vi\u00ean \u0111\u00e3 nh\u1eadn phi\u1ebfu s\u1eeda ch\u1eefa",
+                message=f"Phi\u1ebfu s\u1eeda ch\u1eefa #{ticket.id} c\u1ee7a b\u1ea1n \u0111\u00e3 \u0111\u01b0\u1ee3c k\u1ef9 thu\u1eadt vi\u00ean {request.user.username} ti\u1ebfp nh\u1eadn.",
+                notification_type="repair",
+                metadata={"repair_ticket_id": ticket.id},
+            )
+
+        if ticket.receptionist:
+            send_notification(
+                user=ticket.receptionist,
+                title="K\u1ef9 thu\u1eadt vi\u00ean \u0111\u00e3 nh\u1eadn phi\u1ebfu",
+                message=f"K\u1ef9 thu\u1eadt vi\u00ean {request.user.username} \u0111\u00e3 nh\u1eadn phi\u1ebfu s\u1eeda ch\u1eefa #{ticket.id}.",
+                notification_type="repair",
+                metadata={"repair_ticket_id": ticket.id},
+            )
+
+        return Response(RepairTicketSerializer(ticket, context={"request": request}).data)
+
+    @action(methods=["post"], detail=True, url_path="repaired")
+    def mark_repaired(self, request, pk=None):
+        """Technician marks repair as done, waiting for customer pickup."""
+        ticket = self.get_object()
+
+        if ticket.repair_status != "repairing":
+            return Response(
+                {"error": f"Phi\u1ebfu \u0111ang \u1edf tr\u1ea1ng th\u00e1i '{ticket.get_repair_status_display()}', kh\u00f4ng th\u1ec3 \u0111\u00e1nh d\u1ea5u s\u1eeda xong"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not ticket.actual_cost:
+            return Response(
+                {"error": "Vui l\u00f2ng nh\u1eadp chi ph\u00ed th\u1ef1c t\u1ebf tr\u01b0\u1edbc khi \u0111\u00e1nh d\u1ea5u s\u1eeda xong"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        open_logs = ticket.repair_ticket_work_logs.filter(end_date__isnull=True)
+        for wl in open_logs:
+            wl.end_date = timezone.now()
+            wl.save()
+
+        ticket.repair_status = "repaired"
+        ticket.save()
+
+        cost_display = f"{int(float(ticket.actual_cost)):,}\u0111"
+
+        if ticket.receptionist:
+            send_notification(
+                user=ticket.receptionist,
+                title="Phi\u1ebfu s\u1eeda ch\u1eefa \u0111\u00e3 s\u1eeda xong \u2014 c\u1ea7n b\u00e0n giao",
+                message=f"K\u1ef9 thu\u1eadt vi\u00ean {request.user.username} \u0111\u00e3 ho\u00e0n t\u1ea5t phi\u1ebfu #{ticket.id}. Chi ph\u00ed: {cost_display}. Vui l\u00f2ng b\u00e0n giao thi\u1ebft b\u1ecb cho kh\u00e1ch.",
+                notification_type="repair",
+                metadata={"repair_ticket_id": ticket.id, "repair_status": "repaired"},
+            )
+
+        if ticket.customer:
+            send_notification(
+                user=ticket.customer,
+                title="Thi\u1ebft b\u1ecb c\u1ee7a b\u1ea1n \u0111\u00e3 s\u1eeda xong",
+                message=f"Phi\u1ebfu s\u1eeda ch\u1eefa #{ticket.id} \u0111\u00e3 ho\u00e0n t\u1ea5t. Chi ph\u00ed: {cost_display}. Vui l\u00f2ng \u0111\u1ebfn c\u1eeda h\u00e0ng nh\u1eadn thi\u1ebft b\u1ecb.",
+                notification_type="repair",
+                metadata={"repair_ticket_id": ticket.id, "repair_status": "repaired", "actual_cost": str(ticket.actual_cost)},
+            )
+
+        return Response(RepairTicketSerializer(ticket, context={"request": request}).data)
+
+    @action(methods=["post"], detail=True, url_path="complete")
+    def complete_ticket(self, request, pk=None):
+        """Mark a repair ticket as completed and close all open work logs."""
+        ticket = self.get_object()
+
+        if ticket.repair_status == "completed":
+            return Response(
+                {"error": "Phi\u1ebfu \u0111\u00e3 ho\u00e0n th\u00e0nh"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if ticket.repair_status not in ("repairing", "repaired"):
+            return Response(
+                {"error": f"Phi\u1ebfu \u0111ang \u1edf tr\u1ea1ng th\u00e1i '{ticket.get_repair_status_display()}', kh\u00f4ng th\u1ec3 ho\u00e0n th\u00e0nh"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        open_logs = ticket.repair_ticket_work_logs.filter(end_date__isnull=True)
+        for wl in open_logs:
+            wl.end_date = timezone.now()
+            wl.save()
+
+        ticket.repair_status = "completed"
+        ticket.save()
+
+        if ticket.customer:
+            send_notification(
+                user=ticket.customer,
+                title="Phi\u1ebfu s\u1eeda ch\u1eefa ho\u00e0n th\u00e0nh",
+                message=f"Phi\u1ebfu s\u1eeda ch\u1eefa #{ticket.id} c\u1ee7a b\u1ea1n \u0111\u00e3 \u0111\u01b0\u1ee3c ho\u00e0n th\u00e0nh.",
+                notification_type="repair",
+                metadata={"repair_ticket_id": ticket.id, "repair_status": "completed"},
+            )
+
+        return Response(RepairTicketSerializer(ticket, context={"request": request}).data)
+
+    @action(methods=["get"], detail=False, url_path="customer-purchases")
+    def customer_purchases(self, request):
+        """Return a customer's purchased products with warranty info for receptionist to select."""
+        customer_id = request.query_params.get("customer_id")
+        if not customer_id:
+            return Response({"error": "customer_id l\u00e0 b\u1eaft bu\u1ed9c"}, status=status.HTTP_400_BAD_REQUEST)
+
+        from apps.orders.models import Warranty
+
+        warranties = (
+            Warranty.objects.filter(order__customer_id=customer_id, active=True)
+            .select_related("product", "order")
+            .order_by("-end_date")
+        )
+
+        now = timezone.now()
+        data = [
+            {
+                "product_id": w.product.id,
+                "product_name": w.product.name,
+                "order_id": w.order.id,
+                "warranty_end_date": w.end_date,
+                "warranty_active": w.end_date >= now if w.end_date else False,
+            }
+            for w in warranties
+        ]
+        return Response(data)
 
     @action(methods=["post"], detail=True, url_path="update-repair-status")
-    def update_repair_status(self, request, pk):
+    def update_repair_status(self, request, pk=None):
         ticket = self.get_object()
         new_status = request.data.get("new_status")
 
         if new_status not in dict(RepairTicket.REPAIR_STATUS_CHOICES):
-            return Response({"error": "Trạng thái không hợp lệ"}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"error": "Tr\u1ea1ng th\u00e1i kh\u00f4ng h\u1ee3p l\u1ec7"}, status=status.HTTP_400_BAD_REQUEST)
 
         old_status = ticket.repair_status
         ticket.repair_status = new_status
@@ -70,29 +275,70 @@ class RepairTicketViewSet(viewsets.ModelViewSet):
                 work_log.end_date = timezone.now()
                 work_log.save()
 
-        return Response({"message": "Cập nhật trạng thái thành công"})
+        status_label = dict(RepairTicket.REPAIR_STATUS_CHOICES).get(new_status, new_status)
+        if ticket.customer:
+            send_notification(
+                user=ticket.customer,
+                title="C\u1eadp nh\u1eadt tr\u1ea1ng th\u00e1i s\u1eeda ch\u1eefa",
+                message=f"Phi\u1ebfu s\u1eeda ch\u1eefa #{ticket.id} c\u1ee7a b\u1ea1n hi\u1ec7n \u0111ang \u1edf tr\u1ea1ng th\u00e1i: {status_label}.",
+                notification_type="repair",
+                metadata={"repair_ticket_id": ticket.id, "repair_status": new_status},
+            )
 
-    @action(methods=["post"], detail=True, url_path="update-paid-status")
-    def update_paid_status(self, request, pk):
+        return Response({"message": "C\u1eadp nh\u1eadt tr\u1ea1ng th\u00e1i th\u00e0nh c\u00f4ng"})
+
+    @action(methods=["post"], detail=True, url_path="update-payment-status")
+    def update_payment_status(self, request, pk=None):
         ticket = self.get_object()
         new_status = request.data.get("status")
 
         if new_status not in dict(RepairTicket.PAYMENT_STATUS_CHOICES):
-            return Response({"error": "Trạng thái không hợp lệ"}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"error": "Tr\u1ea1ng th\u00e1i kh\u00f4ng h\u1ee3p l\u1ec7"}, status=status.HTTP_400_BAD_REQUEST)
 
+        prev_payment_status = ticket.payment_status
         ticket.payment_status = new_status
         ticket.save()
-        return Response({"message": "Cập nhật trạng thái thanh toán thành công"})
+
+        if prev_payment_status != "paid" and new_status == "paid":
+            amount_paid = request.data.get("amount_paid")
+            create_repair_invoice(ticket, staff=request.user, amount_paid=amount_paid)
+            # Auto-complete when payment made for a repaired ticket
+            if ticket.repair_status == "repaired":
+                ticket.repair_status = "completed"
+                ticket.save(update_fields=["repair_status"])
+                if ticket.customer:
+                    send_notification(
+                        user=ticket.customer,
+                        title="Phi\u1ebfu s\u1eeda ch\u1eefa \u0111\u00e3 ho\u00e0n th\u00e0nh",
+                        message=f"Phi\u1ebfu s\u1eeda ch\u1eefa #{ticket.id} \u0111\u00e3 \u0111\u01b0\u1ee3c thanh to\u00e1n v\u00e0 ho\u00e0n th\u00e0nh. C\u1ea3m \u01a1n b\u1ea1n \u0111\u00e3 s\u1eed d\u1ee5ng d\u1ecbch v\u1ee5!",
+                        notification_type="repair",
+                        metadata={"repair_ticket_id": ticket.id, "repair_status": "completed"},
+                    )
+            # Auto-create warranties for products installed during repair
+            if ticket.customer:
+                from apps.orders.models import Warranty
+                used_product_ids = (
+                    RepairStepUse.objects
+                    .filter(step__work_log__repair_ticket=ticket, active=True)
+                    .values_list("product_id", flat=True)
+                    .distinct()
+                )
+                for product_id in used_product_ids:
+                    Warranty.objects.get_or_create(
+                        repair_ticket=ticket,
+                        product_id=product_id,
+                        defaults={"order": None},
+                    )
+        return Response({"message": "C\u1eadp nh\u1eadt tr\u1ea1ng th\u00e1i thanh to\u00e1n th\u00e0nh c\u00f4ng"})
 
     @action(methods=["get"], detail=False, url_path=r"queue/(?P<branch_id>[^/.]+)")
     def current_queue(self, request, branch_id):
         today = timezone.now().date()
-        tickets = self.get_queryset().filter(
-            receptionist__staff_profile__branch_id=branch_id,
-            created_at__date=today,
-            repair_status="reception",
-        ).order_by("created_at")
-
+        tickets = (
+            RepairTicket.objects.filter(active=True)
+            .filter(branch_id=branch_id, created_at__date=today, repair_status="reception")
+            .order_by("created_at")
+        )
         serializer = self.get_serializer(tickets, many=True)
         return Response(serializer.data)
 
@@ -119,7 +365,7 @@ class WorkLogViewSet(viewsets.ModelViewSet):
         return queryset
 
     @action(methods=["post"], detail=True, url_path="add-step")
-    def add_step(self, request, pk):
+    def add_step(self, request, pk=None):
         work_log = self.get_object()
 
         step = RepairStep.objects.create(
@@ -137,16 +383,35 @@ class WorkLogViewSet(viewsets.ModelViewSet):
                 quantity=part.get("quantity", 1),
             )
 
+            # Auto-create warranties for products used in this step
+            if work_log.repair_ticket.customer:
+                from apps.orders.models import Warranty
+
+                Warranty.objects.get_or_create(
+                    repair_ticket=work_log.repair_ticket,
+                    product_id=part.get("product_id"),
+                    defaults={"order": None},
+                )
+
         return Response(RepairStepSerializer(step).data)
 
     @action(methods=["post"], detail=True, url_path="complete")
-    def complete_work(self, request, pk):
+    def complete_work(self, request, pk=None):
         work_log = self.get_object()
         work_log.end_date = timezone.now()
         work_log.save()
 
-        if not work_log.repair_ticket.repair_ticket_work_logs.filter(end_date__isnull=True).exists():
-            work_log.repair_ticket.repair_status = "completed"
-            work_log.repair_ticket.save()
+        repair_ticket = work_log.repair_ticket
+        if not repair_ticket.repair_ticket_work_logs.filter(end_date__isnull=True).exists():
+            repair_ticket.repair_status = "completed"
+            repair_ticket.save()
+            if repair_ticket.customer:
+                send_notification(
+                    user=repair_ticket.customer,
+                    title="Phi\u1ebfu s\u1eeda ch\u1eefa ho\u00e0n th\u00e0nh",
+                    message=f"Phi\u1ebfu s\u1eeda ch\u1eefa #{repair_ticket.id} c\u1ee7a b\u1ea1n \u0111\u00e3 \u0111\u01b0\u1ee3c ho\u00e0n th\u00e0nh.",
+                    notification_type="repair",
+                    metadata={"repair_ticket_id": repair_ticket.id, "repair_status": "completed"},
+                )
 
-        return Response({"message": "Kết thúc công việc"})
+        return Response(WorkLogSerializer(work_log).data)

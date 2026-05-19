@@ -1,4 +1,6 @@
-from django.db.models import Q
+from django.db.models import Q, Sum, F
+from django.db.models.functions import TruncMonth
+from django.utils import timezone
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
@@ -7,7 +9,192 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from apps.users.models import Branch, StaffProfile, User
 from apps.users.serializers import BranchSerializer, ChangePasswordSerializer, StaffProfileSerializer, UserLoginSerializer, UserRegisterSerializer, UserSerializer
 from common.paginators import BasePaginator
-from common.perms import IsAdminOrBranchManager
+from common.perms import IsAdmin, IsAdminOrBranchManager
+
+
+@api_view(["GET"])
+@permission_classes([IsAdminOrBranchManager])
+def branch_stats(request):
+    from apps.repairs.models import RepairTicket
+    from apps.products.models import ProductStock
+
+    user = request.user
+    branch = user.branch if user.role == "branch_manager" else None
+
+    # Staff
+    staff_qs = StaffProfile.objects.filter(active=True)
+    if branch:
+        staff_qs = staff_qs.filter(branch=branch)
+    staff_total = staff_qs.count()
+    staff_by_status = {
+        s: staff_qs.filter(employment_status=s).count()
+        for s in ["working", "resigned", "suspended", "maternity_leave"]
+    }
+
+    # Repair tickets
+    repair_qs = RepairTicket.objects.filter(active=True)
+    if branch:
+        repair_qs = repair_qs.filter(branch=branch)
+    repair_by_status = {
+        s: repair_qs.filter(repair_status=s).count()
+        for s in ["reception", "repairing", "completed", "cancelled"]
+    }
+
+    # Revenue this month (completed repairs)
+    now = timezone.now()
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    revenue = repair_qs.filter(
+        repair_status="completed",
+        updated_at__gte=month_start,
+    ).aggregate(total=Sum("actual_cost"))["total"] or 0
+
+    # Stock
+    stock_qs = ProductStock.objects.filter(active=True)
+    if branch:
+        stock_qs = stock_qs.filter(branch=branch)
+    stock_total = stock_qs.count()
+    low_stock_count = stock_qs.filter(quantity__lte=5).count()
+
+    return Response({
+        "staff_total": staff_total,
+        "staff_by_status": staff_by_status,
+        "repair_by_status": repair_by_status,
+        "revenue_this_month": float(revenue),
+        "stock_total_products": stock_total,
+        "low_stock_count": low_stock_count,
+    })
+
+
+@api_view(["GET"])
+@permission_classes([IsAdminOrBranchManager])
+def branch_analytics(request):
+    from apps.orders.models import Order, OrderItem
+    from apps.repairs.models import RepairTicket
+
+    user = request.user
+    branch = user.branch if user.role == "branch_manager" else None
+
+    # Admin can filter by specific branch_id
+    if user.role == "admin":
+        branch_id_param = request.query_params.get("branch_id")
+        if branch_id_param:
+            try:
+                branch = Branch.objects.get(pk=int(branch_id_param))
+            except (Branch.DoesNotExist, ValueError):
+                branch = None
+
+    try:
+        year = int(request.query_params.get("year", timezone.now().year))
+    except (ValueError, TypeError):
+        year = timezone.now().year
+
+    month_param = request.query_params.get("month")
+    try:
+        month = int(month_param) if month_param else None
+    except (ValueError, TypeError):
+        month = None
+
+    # ── Revenue by month ──────────────────────────────────────────────────────
+    order_qs = Order.objects.filter(active=True, payment_status="paid", created_at__year=year)
+    repair_qs = RepairTicket.objects.filter(active=True, repair_status="completed", updated_at__year=year)
+
+    if branch:
+        order_qs = order_qs.filter(saler__staff_profile__branch=branch)
+        repair_qs = repair_qs.filter(branch=branch)
+
+    order_by_month = (
+        order_qs.annotate(m=TruncMonth("created_at"))
+        .values("m")
+        .annotate(total=Sum("total_amount"))
+        .order_by("m")
+    )
+    repair_by_month = (
+        repair_qs.annotate(m=TruncMonth("updated_at"))
+        .values("m")
+        .annotate(total=Sum("actual_cost"))
+        .order_by("m")
+    )
+
+    sales_map = {row["m"].month: float(row["total"] or 0) for row in order_by_month}
+    repair_map = {row["m"].month: float(row["total"] or 0) for row in repair_by_month}
+
+    revenue_by_month = [
+        {"month": m, "sales_revenue": sales_map.get(m, 0), "repair_revenue": repair_map.get(m, 0)}
+        for m in range(1, 13)
+    ]
+
+    # ── Revenue by week (when month is specified) ─────────────────────────────
+    revenue_by_week = None
+    if month:
+        import calendar
+        import math
+        from django.db.models.functions import TruncDay
+
+        month_order_qs = order_qs.filter(created_at__month=month)
+        month_repair_qs = repair_qs.filter(updated_at__month=month)
+
+        order_daily = (
+            month_order_qs
+            .annotate(day=TruncDay("created_at"))
+            .values("day")
+            .annotate(total=Sum("total_amount"))
+        )
+        repair_daily = (
+            month_repair_qs
+            .annotate(day=TruncDay("updated_at"))
+            .values("day")
+            .annotate(total=Sum("actual_cost"))
+        )
+
+        def week_of_month(day_num):
+            return (day_num - 1) // 7 + 1
+
+        sales_week_map: dict = {}
+        for row in order_daily:
+            w = week_of_month(row["day"].day)
+            sales_week_map[w] = sales_week_map.get(w, 0) + float(row["total"] or 0)
+
+        repair_week_map: dict = {}
+        for row in repair_daily:
+            w = week_of_month(row["day"].day)
+            repair_week_map[w] = repair_week_map.get(w, 0) + float(row["total"] or 0)
+
+        _, days_in_month = calendar.monthrange(year, month)
+        num_weeks = math.ceil(days_in_month / 7)
+        revenue_by_week = [
+            {"week": w, "sales_revenue": sales_week_map.get(w, 0), "repair_revenue": repair_week_map.get(w, 0)}
+            for w in range(1, num_weeks + 1)
+        ]
+
+    # ── Top products ──────────────────────────────────────────────────────────
+    item_qs = OrderItem.objects.filter(order__active=True, order__payment_status="paid", order__created_at__year=year)
+    if month:
+        item_qs = item_qs.filter(order__created_at__month=month)
+    if branch:
+        item_qs = item_qs.filter(order__saler__staff_profile__branch=branch)
+
+    top_products = (
+        item_qs
+        .values("product_id", "product__name")
+        .annotate(quantity_sold=Sum("quantity"), revenue=Sum(F("quantity") * F("price")))
+        .order_by("-quantity_sold")[:10]
+    )
+
+    return Response({
+        "year": year,
+        "month": month,
+        "revenue_by_month": revenue_by_month,
+        "revenue_by_week": revenue_by_week,
+        "top_products": [
+            {
+                "product_id": p["product_id"],
+                "product_name": p["product__name"],
+                "quantity_sold": p["quantity_sold"],
+                "revenue": float(p["revenue"] or 0),
+            }
+            for p in top_products
+        ],
+    })
 
 
 @api_view(["POST"])
@@ -74,13 +261,22 @@ class UserViewSet(viewsets.ModelViewSet):
     pagination_class = BasePaginator
 
     def get_permissions(self):
-        if self.action in ["current_user", "update_profile"]:
+        if self.action in ["current_user", "update_profile", "customers"]:
             return [permissions.IsAuthenticated()]
         if self.action in ["list", "retrieve", "by_branch", "update", "partial_update", "destroy", "create"]:
             return [IsAdminOrBranchManager()]
         return [permissions.IsAuthenticated()]
 
     def create(self, request, *args, **kwargs):
+        # Allow admin to create customers directly
+        if request.user.role == "admin":
+            data = request.data.copy()
+            if not data.get("role"):
+                data["role"] = "customer"
+            serializer = UserRegisterSerializer(data=data)
+            serializer.is_valid(raise_exception=True)
+            user = serializer.save()
+            return Response(UserSerializer(user).data, status=status.HTTP_201_CREATED)
         return Response(
             {
                 "error": "Use /api/auth/register to create customer account or /api/staff-profiles/ to create staff account."
@@ -112,8 +308,6 @@ class UserViewSet(viewsets.ModelViewSet):
             "full_name",
             "gender",
             "birthday",
-            "address",
-            "position",
             "department",
             "branch_joined_date",
             "hire_date",
@@ -136,7 +330,7 @@ class UserViewSet(viewsets.ModelViewSet):
         if staff_data and request.user.role in {"saler", "receptionist", "technician", "branch_manager", "admin"}:
             staff_profile, _ = StaffProfile.objects.get_or_create(
                 user=request.user,
-                defaults={"employee_code": staff_data.get("employee_code") or f"EMP{request.user.id:05d}"},
+                defaults={},
             )
             staff_serializer = StaffProfileSerializer(staff_profile, data=staff_data, partial=True)
             staff_serializer.is_valid(raise_exception=True)
@@ -151,12 +345,35 @@ class UserViewSet(viewsets.ModelViewSet):
         serializer = self.get_serializer(page, many=True)
         return self.get_paginated_response(serializer.data)
 
+    @action(methods=["get"], detail=False, url_path="customers")
+    def customers(self, request):
+        queryset = User.objects.filter(is_active=True, role="customer")
 
-class BranchViewSet(viewsets.ReadOnlyModelViewSet):
+        keyword = request.query_params.get("q")
+        if keyword:
+            queryset = queryset.filter(
+                Q(username__icontains=keyword)
+                | Q(first_name__icontains=keyword)
+                | Q(last_name__icontains=keyword)
+                | Q(email__icontains=keyword)
+                | Q(phone__icontains=keyword)
+            )
+
+        queryset = queryset.order_by("username")
+        page = self.paginate_queryset(queryset)
+        serializer = self.get_serializer(page, many=True)
+        return self.get_paginated_response(serializer.data)
+
+
+class BranchViewSet(viewsets.ModelViewSet):
     queryset = Branch.objects.filter(active=True).all()
     serializer_class = BranchSerializer
     pagination_class = BasePaginator
-    permission_classes = [permissions.IsAuthenticated]
+
+    def get_permissions(self):
+        if self.action in ["list", "retrieve"]:
+            return [permissions.IsAuthenticated()]
+        return [IsAdmin()]
 
     def get_queryset(self):
         queryset = super().get_queryset()
@@ -164,3 +381,64 @@ class BranchViewSet(viewsets.ReadOnlyModelViewSet):
         if kw:
             queryset = queryset.filter(Q(name__icontains=kw) | Q(address__icontains=kw))
         return queryset
+
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+        instance.active = False
+        instance.save(update_fields=["active"])
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@api_view(["GET"])
+@permission_classes([IsAdmin])
+def admin_stats(request):
+    from apps.repairs.models import RepairTicket
+    from apps.orders.models import Order
+    from apps.products.models import ProductStock
+
+    now = timezone.now()
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+    total_users = User.objects.filter(is_active=True).count()
+    total_customers = User.objects.filter(is_active=True, role="customer").count()
+    total_staff = StaffProfile.objects.filter(active=True).count()
+    total_branches = Branch.objects.filter(active=True).count()
+
+    orders_this_month = Order.objects.filter(active=True, created_at__gte=month_start).count()
+    revenue_this_month = Order.objects.filter(
+        active=True, payment_status="paid", created_at__gte=month_start
+    ).aggregate(total=Sum("total_amount"))["total"] or 0
+
+    repair_revenue_this_month = RepairTicket.objects.filter(
+        active=True, repair_status="completed", payment_status="paid", updated_at__gte=month_start
+    ).aggregate(total=Sum("actual_cost"))["total"] or 0
+
+    pending_orders = Order.objects.filter(active=True, status="pending").count()
+    active_repairs = RepairTicket.objects.filter(active=True, repair_status__in=["reception", "repairing"]).count()
+    low_stock = ProductStock.objects.filter(active=True, quantity__lte=5).count()
+
+    # Per-branch revenue this month
+    branch_revenue = (
+        Order.objects.filter(active=True, payment_status="paid", created_at__gte=month_start)
+        .values("saler__staff_profile__branch__name")
+        .annotate(revenue=Sum("total_amount"))
+        .order_by("-revenue")
+    )
+    branches_data = [
+        {"branch": r["saler__staff_profile__branch__name"] or "Khác", "revenue": float(r["revenue"] or 0)}
+        for r in branch_revenue
+    ]
+
+    return Response({
+        "total_users": total_users,
+        "total_customers": total_customers,
+        "total_staff": total_staff,
+        "total_branches": total_branches,
+        "orders_this_month": orders_this_month,
+        "revenue_this_month": float(revenue_this_month),
+        "repair_revenue_this_month": float(repair_revenue_this_month),
+        "pending_orders": pending_orders,
+        "active_repairs": active_repairs,
+        "low_stock": low_stock,
+        "branch_revenue": branches_data,
+    })

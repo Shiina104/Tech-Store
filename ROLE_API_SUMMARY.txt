@@ -1,0 +1,256 @@
+﻿TECH-STORE API SUMMARY (THEO ROLE)
+Cap nhat: 2026-05-08 (chinh sua theo backend thuc te)
+Base path: /api/
+
+==================================================
+1) PUBLIC (khong can login)
+==================================================
+POST  auth/register/          Tao tai khoan customer (cong khai, khong tao duoc staff)
+POST  auth/login/             Dang nhap, tra ve { user, access, refresh }
+POST  auth/token/refresh/     Lam moi access token bang refresh token
+GET   categories/             Danh sach danh muc
+GET   categories/{id}/        Chi tiet danh muc
+GET   products/               Danh sach san pham
+GET   products/{id}/          Chi tiet san pham
+GET   products/by-category/{category_id}/  San pham theo danh muc
+GET   /swagger/               Swagger UI
+GET   /redoc/                 ReDoc UI
+
+==================================================
+2) AUTH CHUNG (moi role sau khi dang nhap)
+==================================================
+POST  auth/logout/            { refresh }
+POST  auth/change-password/   { old_password, new_password }
+GET   users/current/          Thong tin user dang dang nhap
+PATCH users/current/          Cap nhat profile (user fields + staff fields)
+
+==================================================
+3) CUSTOMER
+==================================================
+--- Gio hang ---
+GET   cart/my-cart/
+POST  cart/add-item/                    { product_id, quantity }
+POST  cart/update-item/{item_id}/       { quantity }
+POST  cart/remove-item/{item_id}/
+POST  cart/clear/
+
+--- Don hang ---
+GET   orders/                           (chi thay don cua chinh minh)
+POST  orders/                           Tao don hang moi
+GET   orders/{id}/
+  LUU Y: cancel, confirm-payment, update-shipping-status, history
+  la cac action chi danh cho saler/branch_manager/admin
+
+--- Bao hanh ---
+GET   warranties/
+GET   warranties/{id}/
+GET   warranties/check/{product_id}/{order_id}/
+
+--- Sua chua ---
+GET   repair-tickets/                   (chi thay ticket cua chinh minh)
+GET   repair-tickets/{id}/
+
+--- Xep hang ---
+GET   queue-tickets/                    (chi thay ticket cua chinh minh)
+POST  queue-tickets/                    Lay so hang
+GET   queue-tickets/{id}/
+GET   queue-logs/                       (chi thay log cua ticket chinh minh)
+GET   queue-logs/{id}/
+
+--- Thong bao ---
+GET   notifications/                    (chi thay cua chinh minh)
+GET   notifications/{id}/
+PATCH notifications/{id}/              { is_read: true }
+DELETE notifications/{id}/
+POST  notifications/mark-all-read/
+
+--- Dashboard ---
+GET   dashboard/overview/
+GET   dashboard/recent-activities/
+
+==================================================
+4) SALER
+==================================================
+(Ke thua toan bo Auth chung + endpoint Customer, tru:)
+
+--- Don hang (mo rong) ---
+GET   orders/                           (chi thay don cua chinh minh)
+POST  orders/{id}/cancel/               Huy don (chi don chua thanh toan)
+POST  orders/{id}/confirm-payment/      Xac nhan thanh toan
+POST  orders/{id}/update-shipping-status/  { shipping_status, tracking_number? }
+GET   orders/history/{customer_id}/     Lich su don theo khach hang
+
+--- Bao hanh ---
+GET   warranties/
+GET   warranties/check/{product_id}/{order_id}/
+
+--- Ton kho (chi doc) ---
+GET   stocks/                          Danh sach ton kho
+GET   stocks/low-stock/{branch_id}/   Hang sap het (param: threshold)
+
+--- Dashboard ---
+GET   dashboard/overview/
+
+LUU Y: Saler KHONG co quyen:
+  - CRUD staff-profiles
+  - POST products/{id}/update-stock
+  - CRUD categories/products
+
+==================================================
+5) RECEPTIONIST
+==================================================
+(Ke thua Auth chung)
+
+--- Sua chua ---
+GET   repair-tickets/                   (chi thay ticket cua chi nhanh minh)
+GET   repair-tickets/{id}/
+POST  repair-tickets/                   Tao phieu sua chua moi
+POST  repair-tickets/{id}/update-repair-status/    { new_status }
+POST  repair-tickets/{id}/update-payment-status/   { status }
+GET   repair-tickets/queue/{branch_id}/ Hang doi sua chua theo chi nhanh
+
+--- Xep hang ---
+GET   queue-tickets/                    (loc theo chi nhanh)
+POST  queue-tickets/
+GET   queue-tickets/{id}/
+PATCH queue-tickets/{id}/               Cap nhat trang thai hang doi
+DELETE queue-tickets/{id}/
+GET   queue-logs/                       (loc theo chi nhanh)
+GET   queue-logs/{id}/
+
+--- Ton kho (chi doc) ---
+GET   stocks/
+GET   stocks/low-stock/{branch_id}/
+
+--- Thong bao + Dashboard ---
+(Nhu customer)
+
+LUU Y: update/delete queue-ticket yeu cau IsReceptionistOrTechnicianOrManager
+
+==================================================
+6) TECHNICIAN
+==================================================
+(Ke thua Auth chung)
+
+--- Sua chua (chi doc + cap nhat trang thai) ---
+GET   repair-tickets/                   (chi thay ticket co work-log cua minh)
+GET   repair-tickets/{id}/
+POST  repair-tickets/{id}/update-repair-status/    { new_status }
+POST  repair-tickets/{id}/update-payment-status/   { status }
+
+--- Work logs ---
+GET   work-logs/                        (loc theo branch_id, ticket_id)
+GET   work-logs/{id}/
+POST  work-logs/                        Tao work-log moi
+PATCH work-logs/{id}/
+DELETE work-logs/{id}/
+POST  work-logs/{id}/add-step/
+        Body: { step_description, device_status?, used_parts?: [{product_id, price, quantity}] }
+POST  work-logs/{id}/complete/          Ket thuc cong viec (ghi end_date)
+
+--- Xep hang ---
+GET   queue-tickets/                    (loc theo chi nhanh)
+GET   queue-tickets/{id}/
+PATCH queue-tickets/{id}/               Cap nhat trang thai
+GET   queue-logs/                       (loc theo chi nhanh)
+GET   queue-logs/{id}/
+
+--- Thong bao + Dashboard ---
+(Nhu customer)
+
+==================================================
+7) BRANCH_MANAGER
+==================================================
+(Ke thua toan bo Auth chung)
+
+--- Quan ly users ---
+GET   users/                            { role?, branch_id? }
+GET   users/{id}/
+GET   users/by-branch/{branch_id}/
+PATCH users/{id}/
+DELETE users/{id}/
+  LUU Y: Tao user qua auth/register (customer) hoac staff-profiles (staff)
+
+--- Quan ly nhan su ---
+GET   staff-profiles/                   { branch_id?, position?, employment_status?, q? }
+GET   staff-profiles/{id}/
+POST  staff-profiles/                   Tao nhan vien moi (KHONG duoc tao branch_manager khac)
+PATCH staff-profiles/{id}/
+DELETE staff-profiles/{id}/
+POST  staff-profiles/{id}/reset-password/   { new_password }
+POST  staff-profiles/{id}/deactivate/
+POST  staff-profiles/{id}/activate/
+GET   branches/
+
+--- Quan ly san pham ---
+GET   categories/
+POST  categories/
+PATCH categories/{id}/
+DELETE categories/{id}/
+GET   products/
+GET   products/{id}/
+POST  products/
+PATCH products/{id}/
+DELETE products/{id}/
+GET   products/{id}/stock/{branch_id}/  Kiem tra ton kho tai chi nhanh
+POST  products/{id}/update-stock/       { branch_id, quantity, note? }
+GET   stocks/
+GET   stocks/low-stock/{branch_id}/
+GET   stock-logs/                        { change_type? }
+
+--- Don hang (pham vi chi nhanh minh) ---
+GET   orders/
+POST  orders/{id}/cancel/
+POST  orders/{id}/confirm-payment/
+POST  orders/{id}/update-shipping-status/   { shipping_status, tracking_number? }
+GET   orders/history/{customer_id}/
+
+--- Bao hanh ---
+GET   warranties/
+GET   warranties/{id}/
+GET   warranties/check/{product_id}/{order_id}/
+
+--- Sua chua (pham vi chi nhanh minh) ---
+GET   repair-tickets/
+GET   repair-tickets/{id}/
+POST  repair-tickets/{id}/update-repair-status/
+POST  repair-tickets/{id}/update-payment-status/
+GET   repair-tickets/queue/{branch_id}/
+GET   work-logs/
+GET   work-logs/{id}/
+
+--- Xep hang (pham vi chi nhanh minh) ---
+GET   queue-tickets/
+PATCH queue-tickets/{id}/
+GET   queue-logs/
+
+--- Thong bao + Dashboard ---
+(Nhu customer)
+
+==================================================
+8) ADMIN
+==================================================
+Co toan bo quyen cua branch_manager, pham vi TOAN HE THONG (khong bi loc branch).
+(Khong co role admin rieng trong frontend; quan ly qua Django Admin /admin/)
+
+==================================================
+GHI CHU REQUEST BODY QUAN TRONG
+==================================================
+POST orders/{id}/update-shipping-status/
+  { "shipping_status": "...", "tracking_number": "..." }
+  Gia tri shipping_status: pending | processing | shipped | delivered | returned
+
+POST repair-tickets/{id}/update-repair-status/
+  { "new_status": "..." }
+  Gia tri: received | diagnosing | waiting_parts | repairing | completed | cancelled
+
+POST repair-tickets/{id}/update-payment-status/
+  { "status": "..." }
+  Gia tri: unpaid | paid | waived
+
+POST work-logs/{id}/add-step/
+  { "step_description": "...", "device_status": "...",
+    "used_parts": [{ "product_id": 1, "price": 100000, "quantity": 1 }] }
+
+PATCH queue-tickets/{id}/   (doi trang thai hang doi)
+  { "status": "waiting|calling|serving|completed" }

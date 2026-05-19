@@ -1,1 +1,1 @@
-from .queue_serializer import QueueLogSerializer, QueueTicketSerializer
+from .queue_serializer import QueueLogSerializer, QueueTicketSerializer, QueueTicketCreateSerializer

@@ -6,11 +6,21 @@ from apps.users.models import User
 
 
 class Order(BaseModel):
+    ORDER_STATUS_CHOICES = [
+        ('pending', 'Chờ xử lý'),
+        ('accepted', 'Đã chấp nhận'),
+        ('completed', 'Hoàn thành'),
+        ('cancelled', 'Đã hủy'),
+    ]
     PAYMENT_STATUS_CHOICES = [
         ('unpaid', 'Chưa thanh toán'),
         ('paid', 'Đã thanh toán'),
-        ('completed', 'Hoàn thành'),
         ('cancelled', 'Đã hủy'),
+    ]
+    PAYMENT_METHOD_CHOICES = [
+        ('cod', 'Thanh toán khi nhận hàng'),
+        ('bank_transfer', 'Chuyển khoản ngân hàng'),
+        ('cash', 'Tiền mặt tại quầy'),
     ]
     SHIPPING_STATUS_CHOICES = [
         ('pending', 'Chờ xử lý'),
@@ -19,15 +29,30 @@ class Order(BaseModel):
         ('delivered', 'Đã giao hàng'),
         ('failed', 'Giao hàng thất bại'),
     ]
-    customer = models.ForeignKey(User, on_delete=models.CASCADE, related_name='customer_orders')
-    saler = models.ForeignKey(User, on_delete=models.CASCADE, related_name='saler_orders')
+    DELIVERY_METHOD_CHOICES = [
+        ('delivery', 'Giao hàng'),
+        ('pickup', 'Nhận tại quầy'),
+    ]
+    
+    # customer nullable để saler tạo đơn vãng lai không có tài khoản
+    customer = models.ForeignKey(User, on_delete=models.CASCADE, related_name='customer_orders', null=True, blank=True)
+    saler = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='saler_orders')
+    customer_name = models.CharField(max_length=255, null=True, blank=True)
+    customer_phone = models.CharField(max_length=20, null=True, blank=True)
     total_amount = models.DecimalField(decimal_places=2, max_digits=15)
+    status = models.CharField(max_length=20, choices=ORDER_STATUS_CHOICES, default='pending')
     payment_status = models.CharField(max_length=20, choices=PAYMENT_STATUS_CHOICES, default='unpaid')
+    payment_method = models.CharField(max_length=20, choices=PAYMENT_METHOD_CHOICES, default='cod')
+    delivery_method = models.CharField(max_length=20, choices=DELIVERY_METHOD_CHOICES, default='delivery')
+    pickup_branch = models.ForeignKey('users.Branch', on_delete=models.SET_NULL, null=True, blank=True, related_name='pickup_orders')
     shipping_address = models.TextField(null=True, blank=True)
     shipping_status = models.CharField(max_length=20, choices=SHIPPING_STATUS_CHOICES, default='pending')
+    tracking_number = models.CharField(max_length=100, null=True, blank=True)
+    note = models.TextField(null=True, blank=True)
 
     def __str__(self):
-        return f"Order #{self.id} - {self.customer.username}"
+        display = self.customer_name or (self.customer.username if self.customer else 'Khách vãng lai')
+        return f"Order #{self.id} - {display}"
     
 
 

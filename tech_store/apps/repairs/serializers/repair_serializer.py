@@ -44,19 +44,29 @@ class WorkLogSerializer(serializers.ModelSerializer):
 
 
 class RepairTicketSerializer(serializers.ModelSerializer):
-    customer_name = serializers.CharField(source="customer.username", read_only=True)
+    customer_display_name = serializers.SerializerMethodField()
+    customer_username = serializers.CharField(source="customer.username", read_only=True)
     receptionist_name = serializers.CharField(source="receptionist.username", read_only=True)
+    technician_name = serializers.CharField(source="technician.username", read_only=True)
     product_name = serializers.CharField(source="product.name", read_only=True)
+    branch_name = serializers.CharField(source="branch.name", read_only=True)
     work_logs = WorkLogSerializer(source="repair_ticket_work_logs", many=True, read_only=True)
 
     class Meta:
         model = RepairTicket
         fields = [
             "id",
+            "branch",
+            "branch_name",
             "customer",
+            "customer_username",
+            "customer_display_name",
             "customer_name",
+            "customer_phone",
             "receptionist",
             "receptionist_name",
+            "technician",
+            "technician_name",
             "product",
             "product_name",
             "product_description",
@@ -72,28 +82,91 @@ class RepairTicketSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["id", "created_at", "updated_at"]
 
+    def get_customer_display_name(self, obj):
+        if obj.customer_name:
+            return obj.customer_name
+        if obj.customer:
+            full = f"{obj.customer.first_name} {obj.customer.last_name}".strip()
+            return full or obj.customer.username
+        return "Khách vãng lai"
+
 
 class RepairTicketCreateSerializer(serializers.ModelSerializer):
     class Meta:
         model = RepairTicket
-        fields = ["customer", "receptionist", "product", "product_description", "issue_decrpition"]
-
-    def create(self, validated_data):
-        return RepairTicket.objects.create(**validated_data)
+        fields = [
+            "id",
+            "branch",
+            "customer",
+            "customer_name",
+            "customer_phone",
+            "product",
+            "product_description",
+            "issue_decrpition",
+            "estimated_cost",
+        ]
+        extra_kwargs = {
+            "branch": {"required": False},
+            "customer": {"required": False},
+            "customer_name": {"required": False},
+            "customer_phone": {"required": False},
+            "product": {"required": False},
+            "product_description": {"required": False},
+            "issue_decrpition": {"required": False},
+            "estimated_cost": {"required": False},
+        }
 
 
 class RepairTicketQueueSerializer(serializers.ModelSerializer):
-    customer_name = serializers.CharField(source="customer.username", read_only=True)
-    customer_phone = serializers.CharField(source="customer.phone", read_only=True)
-    branch_id = serializers.IntegerField(source="receptionist.branch.id", read_only=True)
-    branch_name = serializers.CharField(source="receptionist.branch.name", read_only=True)
+    customer_display_name = serializers.SerializerMethodField()
+    customer_phone = serializers.SerializerMethodField()
+    branch_id = serializers.IntegerField(source="branch.id", read_only=True)
+    branch_name = serializers.CharField(source="branch.name", read_only=True)
     waiting_time = serializers.SerializerMethodField()
 
     class Meta:
         model = RepairTicket
         fields = [
             "id",
-            "customer_name",
+            "customer_display_name",
+            "customer_phone",
+            "product_description",
+            "issue_decrpition",
+            "repair_status",
+            "created_at",
+            "branch_id",
+            "branch_name",
+            "waiting_time",
+        ]
+
+    def get_customer_display_name(self, obj):
+        if obj.customer_name:
+            return obj.customer_name
+        if obj.customer:
+            full = f"{obj.customer.first_name} {obj.customer.last_name}".strip()
+            return full or obj.customer.username
+        return "Khách vãng lai"
+
+    def get_customer_phone(self, obj):
+        if obj.customer_phone:
+            return obj.customer_phone
+        if obj.customer and hasattr(obj.customer, "phone"):
+            return obj.customer.phone
+        return None
+
+    def get_waiting_time(self, obj):
+        minutes = int((timezone.now() - obj.created_at).total_seconds() / 60)
+        if minutes >= 60:
+            hours = minutes // 60
+            remain = minutes % 60
+            return f"{hours} giờ {remain} phút"
+        return f"{minutes} phút"
+
+    class Meta:
+        model = RepairTicket
+        fields = [
+            "id",
+            "customer_display_name",
             "customer_phone",
             "product_description",
             "issue_decrpition",

@@ -1,1 +1,1 @@
-from .product_serializer import CategorySerializer, ProductDetailSerializer, ProductImageSerializer, ProductSerializer, ProductStockSerializer
+from .product_serializer import CategorySerializer, ProductDetailSerializer, ProductImageSerializer, ProductSerializer, ProductStockSerializer, StockLogSerializer

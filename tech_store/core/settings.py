@@ -37,8 +37,12 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'corsheaders',
+    'cloudinary_storage',
+    'cloudinary',
     'common.apps.CommonConfig',
     'rest_framework',
+    'rest_framework_simplejwt.token_blacklist',
     'drf_yasg',
     'apps.users.apps.UsersConfig',
     'apps.products.apps.ProductsConfig',
@@ -46,10 +50,12 @@ INSTALLED_APPS = [
     'apps.repairs.apps.RepairsConfig',
     'apps.queues.apps.QueuesConfig',
     'apps.notifications.apps.NotificationsConfig',
+    'apps.invoices.apps.InvoicesConfig',
 ]
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -84,7 +90,7 @@ WSGI_APPLICATION = 'core.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.mysql',
-        'NAME': 'techappdb',
+        'NAME': 'techstoredb',
         'USER': 'root',
         'PASSWORD': '123456',
         'HOST': ''  # mặc định localhost
@@ -95,6 +101,21 @@ import pymysql
 pymysql.install_as_MySQLdb()
 
 AUTH_USER_MODEL = 'users.User'
+
+
+CLOUDINARY_STORAGE = {
+    'CLOUD_NAME': 'dzdabf1q3',
+    'API_KEY': '515775758151841',
+    'API_SECRET': '9jXYNZTVg_n-CynjwrDmV-FTbl0',
+}
+# cloudinary package reads this mapping for URL generation (e.g. admin widgets).
+CLOUDINARY = {
+    'cloud_name': CLOUDINARY_STORAGE['CLOUD_NAME'],
+    'api_key': CLOUDINARY_STORAGE['API_KEY'],
+    'api_secret': CLOUDINARY_STORAGE['API_SECRET'],
+    'secure': True,
+}
+DEFAULT_FILE_STORAGE = 'cloudinary_storage.storage.MediaCloudinaryStorage'
 
 MEDIA_ROOT = '%s/techapp/static/' % BASE_DIR
 
@@ -138,3 +159,20 @@ STATIC_URL = 'static/'
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': (
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
+    ),
+    'DEFAULT_PERMISSION_CLASSES': (
+        'rest_framework.permissions.IsAuthenticated',
+    ),
+}
+
+CORS_ALLOWED_ORIGINS = [
+    'http://localhost:3000',
+    'http://127.0.0.1:3000',
+]
+
+CORS_ALLOW_CREDENTIALS = True

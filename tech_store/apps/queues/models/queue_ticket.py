@@ -14,9 +14,12 @@ class QueueTicket(BaseModel):
         ('completed', 'Hoàn thành'),
         ('cancelled', 'Đã hủy'),
     ]
-    customer = models.ForeignKey(User, on_delete=models.CASCADE, related_name='customer_queue_tickets')
+    # customer is nullable to support walk-in guests
+    customer = models.ForeignKey(User, on_delete=models.SET_NULL, related_name='customer_queue_tickets', null=True, blank=True)
+    customer_name = models.CharField(max_length=200, null=True, blank=True)
+    customer_phone = models.CharField(max_length=20, null=True, blank=True)
     branch = models.ForeignKey(Branch, on_delete=models.CASCADE, related_name='branch_queue_tickets')
-    receptionist = models.ForeignKey(User, on_delete=models.CASCADE, related_name='receptionist_queue_tickets', null=True, blank=True)
+    receptionist = models.ForeignKey(User, on_delete=models.SET_NULL, related_name='receptionist_queue_tickets', null=True, blank=True)
     queue_number = models.IntegerField(blank=False)
     status = models.CharField(max_length=20, choices=QUEUE_STATUS_CHOICES, default='waiting')
     call_time = models.DateTimeField(null=True, blank=True)
@@ -26,9 +29,11 @@ class QueueTicket(BaseModel):
     notes = models.TextField(null=True, blank=True)
 
     def save(self, *args, **kwargs):
+        if self.status == 'calling' and self.call_time is None:
+            self.call_time = timezone.now()
         if self.status == 'serving' and self.start_service_time is None:
             self.start_service_time = timezone.now()
-        elif self.status == 'completed' and self.end_service_time is None:
+        if self.status == 'completed' and self.end_service_time is None:
             self.end_service_time = timezone.now()
             if self.start_service_time:
                 self.service_duration = self.end_service_time - self.start_service_time
@@ -40,4 +45,5 @@ class QueueTicket(BaseModel):
         super().save(*args, **kwargs)
 
     def __str__(self):
-        return f"QueueTicket #{self.queue_number} - {self.customer.username}"
+        name = self.customer_name or (self.customer.username if self.customer else 'Khách')
+        return f"QueueTicket #{self.queue_number} - {name}"
