@@ -343,10 +343,10 @@ const ReceptionistRepairDetail = ({ repairId }: { repairId: number }) => {
                   <p className="text-dark-5 text-xs mb-0.5">Thiết bị</p>
                   <p className="text-dark font-medium">{ticket.product_name ?? ticket.product_description ?? "—"}</p>
                 </div>
-                {ticket.issue_decrpition && (
+                {ticket.issue_description && (
                   <div className="sm:col-span-2">
                     <p className="text-dark-5 text-xs mb-0.5">Mô tả lỗi</p>
-                    <p className="text-dark">{ticket.issue_decrpition}</p>
+                    <p className="text-dark">{ticket.issue_description}</p>
                   </div>
                 )}
                 <div>

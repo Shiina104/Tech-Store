@@ -208,7 +208,7 @@ const RepairCard = ({
       {expanded && (
         <div className="border-t border-gray-3 px-5 py-4 bg-gray-50">
           {/* Issue & description */}
-          {(t.issue_decrpition || t.product_description) && (
+          {(t.issue_description || t.product_description) && (
             <div className="mb-4 grid gap-2">
               {t.product_description && (
                 <div>
@@ -218,12 +218,12 @@ const RepairCard = ({
                   <p className="text-sm text-dark">{t.product_description}</p>
                 </div>
               )}
-              {t.issue_decrpition && (
+              {t.issue_description && (
                 <div>
                   <p className="text-xs text-gray-400 uppercase tracking-wide mb-0.5">
                     Mô tả sự cố
                   </p>
-                  <p className="text-sm text-dark">{t.issue_decrpition}</p>
+                  <p className="text-sm text-dark">{t.issue_description}</p>
                 </div>
               )}
             </div>

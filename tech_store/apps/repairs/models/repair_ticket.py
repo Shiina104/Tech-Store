@@ -2,7 +2,7 @@ from django.db import models
 
 from common.models import BaseModel
 from apps.products.models import Product
-from apps.users.models import User
+from apps.users.models import User, Branch
 
 
 class RepairTicket(BaseModel):
@@ -18,7 +18,7 @@ class RepairTicket(BaseModel):
         ('paid', 'Đã thanh toán'),
         ('cancelled', 'Đã hủy'),
     ]
-    branch = models.ForeignKey('users.Branch', on_delete=models.SET_NULL, null=True, blank=True, related_name='branch_repair_tickets')
+    branch = models.ForeignKey(Branch, on_delete=models.SET_NULL, null=True, blank=True, related_name='branch_repair_tickets')
     customer = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='customer_repair_tickets')
     customer_name = models.CharField(max_length=200, null=True, blank=True)
     customer_phone = models.CharField(max_length=20, null=True, blank=True)
@@ -26,7 +26,7 @@ class RepairTicket(BaseModel):
     technician = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='technician_repair_tickets')
     product = models.ForeignKey(Product, on_delete=models.SET_NULL, null=True, blank=True)
     product_description = models.TextField(null=True, blank=True)
-    issue_decrpition = models.TextField(null=True, blank=True)
+    issue_description = models.TextField(null=True, blank=True)
     estimated_cost = models.DecimalField(decimal_places=2, max_digits=15, null=True, blank=True)
     repair_status = models.CharField(max_length=20, choices=REPAIR_STATUS_CHOICES, default='reception')
     actual_cost = models.DecimalField(decimal_places=2, max_digits=15, null=True, blank=True)

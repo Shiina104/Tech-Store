@@ -149,10 +149,10 @@ const RepairDetailView = ({ ticketId }: Props) => {
               <p className="text-sm text-dark">{ticket.product_description}</p>
             </div>
           )}
-          {ticket.issue_decrpition && (
+          {ticket.issue_description && (
             <div>
               <p className="text-xs text-dark-5 mb-0.5">Mô tả sự cố</p>
-              <p className="text-sm text-dark">{ticket.issue_decrpition}</p>
+              <p className="text-sm text-dark">{ticket.issue_description}</p>
             </div>
           )}
         </div>

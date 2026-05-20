@@ -27,6 +27,12 @@ DEBUG = True
 
 ALLOWED_HOSTS = []
 
+# from datetime import timedelta
+
+# SIMPLE_JWT = {
+#     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=1),   # rút xuống 1 phút
+#     "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
+# }
 
 # Application definition
 

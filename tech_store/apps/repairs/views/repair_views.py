@@ -6,9 +6,10 @@ from rest_framework.response import Response
 from django.shortcuts import get_object_or_404
 from apps.notifications.services import send_notification
 from apps.invoices.services import create_repair_invoice
-from apps.repairs.models import RepairStep, RepairStepUse, RepairTicket, WorkLog
+from apps.repairs.models import RepairStep, RepairStepUse, RepairTicket, RepairLog, WorkLog
 from apps.orders.models import Warranty
 from apps.repairs.serializers import (
+    RepairLogSerializer,
     RepairStepSerializer,
     RepairTicketCreateSerializer,
     RepairTicketQueueSerializer,
@@ -16,7 +17,7 @@ from apps.repairs.serializers import (
     WorkLogSerializer,
 )
 from common.paginators import BasePaginator
-from common.perms import IsReceptionist, IsReceptionistOrTechnicianOrManager, IsTechnicianOrManager
+from common.perms import IsAdminOrBranchManager, IsReceptionist, IsReceptionistOrTechnicianOrManager, IsTechnicianOrManager
 
 
 class RepairTicketViewSet(viewsets.ModelViewSet):
@@ -62,6 +63,8 @@ class RepairTicketViewSet(viewsets.ModelViewSet):
         elif user.role == "branch_manager":
             if user.branch:
                 queryset = queryset.filter(branch=user.branch).order_by("-created_at")
+        elif user.role == "admin":
+            queryset = queryset.order_by("-created_at")
 
         repair_status = self.request.query_params.get("repair_status")
         payment_status = self.request.query_params.get("payment_status") or self.request.query_params.get("pair_status")
@@ -103,6 +106,10 @@ class RepairTicketViewSet(viewsets.ModelViewSet):
             customer_name=customer_name,
             customer_phone=customer_phone,
         )
+        RepairLog.objects.create(
+            repair_ticket=serializer.instance, actor=user, action="created",
+            new_value="reception",
+        )
 
     @action(methods=["post"], detail=True, url_path="accept")
     def accept(self, request, pk=None):
@@ -123,6 +130,11 @@ class RepairTicketViewSet(viewsets.ModelViewSet):
         ticket.technician = request.user
         ticket.repair_status = "repairing"
         ticket.save()
+
+        RepairLog.objects.create(
+            repair_ticket=ticket, actor=request.user, action="accepted",
+            old_value="reception", new_value="repairing",
+        )
 
         WorkLog.objects.create(technician=request.user, repair_ticket=ticket)
 
@@ -157,7 +169,7 @@ class RepairTicketViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        if not ticket.actual_cost:
+        if ticket.actual_cost is None:
             return Response(
                 {"error": "Vui l\u00f2ng nh\u1eadp chi ph\u00ed th\u1ef1c t\u1ebf tr\u01b0\u1edbc khi \u0111\u00e1nh d\u1ea5u s\u1eeda xong"},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -170,7 +182,10 @@ class RepairTicketViewSet(viewsets.ModelViewSet):
 
         ticket.repair_status = "repaired"
         ticket.save()
-
+        RepairLog.objects.create(
+            repair_ticket=ticket, actor=request.user, action="status_change",
+            old_value="repairing", new_value="repaired",
+        )
         cost_display = f"{int(float(ticket.actual_cost)):,}\u0111"
 
         if ticket.receptionist:
@@ -215,14 +230,20 @@ class RepairTicketViewSet(viewsets.ModelViewSet):
             wl.end_date = timezone.now()
             wl.save()
 
+        old_status = ticket.repair_status
         ticket.repair_status = "completed"
         ticket.save()
+
+        RepairLog.objects.create(
+            repair_ticket=ticket, actor=request.user, action="status_change",
+            old_value=old_status, new_value="completed",
+        )
 
         if ticket.customer:
             send_notification(
                 user=ticket.customer,
-                title="Phi\u1ebfu s\u1eeda ch\u1eefa ho\u00e0n th\u00e0nh",
-                message=f"Phi\u1ebfu s\u1eeda ch\u1eefa #{ticket.id} c\u1ee7a b\u1ea1n \u0111\u00e3 \u0111\u01b0\u1ee3c ho\u00e0n th\u00e0nh.",
+                title="Phiếu sửa chữa hoàn thành",
+                message=f"Phiếu sửa chữa #{ticket.id} của bạn đã được hoàn thành.",
                 notification_type="repair",
                 metadata={"repair_ticket_id": ticket.id, "repair_status": "completed"},
             )
@@ -269,6 +290,11 @@ class RepairTicketViewSet(viewsets.ModelViewSet):
         ticket.repair_status = new_status
         ticket.save()
 
+        RepairLog.objects.create(
+            repair_ticket=ticket, actor=request.user, action="status_change",
+            old_value=old_status, new_value=new_status,
+        )
+
         if new_status == "repairing" and old_status != "repairing":
             WorkLog.objects.create(technician=request.user, repair_ticket=ticket)
         elif new_status == "completed" and old_status == "repairing":
@@ -302,6 +328,10 @@ class RepairTicketViewSet(viewsets.ModelViewSet):
         ticket.save()
 
         if prev_payment_status != "paid" and new_status == "paid":
+            RepairLog.objects.create(
+                repair_ticket=ticket, actor=request.user, action="payment_confirmed",
+                old_value=prev_payment_status, new_value="paid",
+            )
             amount_paid = request.data.get("amount_paid")
             create_repair_invoice(ticket, staff=request.user, amount_paid=amount_paid)
             # Auto-complete when payment made for a repaired ticket
@@ -416,3 +446,20 @@ class WorkLogViewSet(viewsets.ModelViewSet):
                 )
 
         return Response(WorkLogSerializer(work_log).data)
+
+
+class RepairLogViewSet(viewsets.ReadOnlyModelViewSet):
+    """Lịch sử thao tác phiếu sửa chữa — chỉ branch_manager và admin."""
+    serializer_class = RepairLogSerializer
+    pagination_class = BasePaginator
+    permission_classes = [IsAdminOrBranchManager]
+
+    def get_queryset(self):
+        user = self.request.user
+        qs = RepairLog.objects.select_related("repair_ticket", "actor").all()
+        if user.role == "branch_manager" and user.branch:
+            qs = qs.filter(repair_ticket__branch=user.branch)
+        ticket_id = self.request.query_params.get("repair_ticket_id")
+        if ticket_id:
+            qs = qs.filter(repair_ticket_id=ticket_id)
+        return qs.order_by("-created_at")

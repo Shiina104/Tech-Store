@@ -359,13 +359,17 @@ const RepairDetail = ({ repairId }: { repairId: number }) => {
 
   const handleSaveCost = async () => {
     if (!ticket) return;
+    if (costValue === "" || Number(costValue) < 0) {
+      setCostError("Chi phí thực tế phải từ 0 trở lên");
+      return;
+    }
     const totalPartsCost = ticket.work_logs
       .flatMap((l) => l.steps)
       .flatMap((s) => s.uses)
       .reduce((sum, u) => sum + Number(u.total), 0);
-    if (totalPartsCost > 0 && Number(costValue) <= totalPartsCost) {
+    if (totalPartsCost > 0 && Number(costValue) < totalPartsCost) {
       setCostError(
-        `Chi phí thực tế phải lớn hơn tổng tiền linh kiện (${totalPartsCost.toLocaleString("vi-VN")}đ)`
+        `Chi phí thực tế không thể thấp hơn tổng tiền linh kiện (${totalPartsCost.toLocaleString("vi-VN")}đ)`
       );
       return;
     }
@@ -384,7 +388,7 @@ const RepairDetail = ({ repairId }: { repairId: number }) => {
 
   const handleMarkRepaired = async () => {
     if (!ticket) return;
-    if (!ticket.actual_cost) {
+    if (ticket.actual_cost === null || ticket.actual_cost === undefined) {
       setMsg("Vui lòng nhập chi phí thực tế trước khi đánh dấu sửa xong");
       return;
     }
@@ -446,8 +450,24 @@ const RepairDetail = ({ repairId }: { repairId: number }) => {
             <InfoRow label="Lễ tân tiếp nhận" value={ticket.receptionist_name ?? "—"} />
             <InfoRow label="Kỹ thuật viên" value={ticket.technician_name ?? "Chưa có"} />
             <InfoRow label="Sản phẩm" value={ticket.product_name ?? ticket.product_description ?? "—"} />
+            <div>
+              <p className="text-xs text-gray-400 mb-0.5">Tình trạng bảo hành</p>
+              {ticket.warranty_info ? (
+                ticket.warranty_info.is_under_warranty ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium text-green-700 bg-green-50">
+                    ✓ Còn bảo hành đến {new Date(ticket.warranty_info.end_date!).toLocaleDateString("vi-VN")}
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium text-red-600 bg-red-50">
+                    ✕ Hết bảo hành{ticket.warranty_info.end_date ? ` (${new Date(ticket.warranty_info.end_date).toLocaleDateString("vi-VN")})` : ""}
+                  </span>
+                )
+              ) : (
+                <span className="text-sm text-gray-400">Không có bảo hành</span>
+              )}
+            </div>
             <div className="sm:col-span-2">
-              <InfoRow label="Mô tả vấn đề" value={ticket.issue_decrpition ?? "—"} />
+              <InfoRow label="Mô tả vấn đề" value={ticket.issue_description ?? "—"} />
             </div>
             {ticket.estimated_cost && (
               <InfoRow label="Chi phí ước tính" value={`${Number(ticket.estimated_cost).toLocaleString("vi-VN")}đ`} />
@@ -497,7 +517,7 @@ const RepairDetail = ({ repairId }: { repairId: number }) => {
               ) : (
                 <div className="flex items-center gap-2">
                   <p className="font-medium text-dark">
-                    {ticket.actual_cost ? `${Number(ticket.actual_cost).toLocaleString("vi-VN")}đ` : "—"}
+                    {ticket.actual_cost !== null && ticket.actual_cost !== undefined ? `${Number(ticket.actual_cost).toLocaleString("vi-VN")}đ` : "—"}
                   </p>
                   {ticket.technician === currentUser?.id && ticket.repair_status === "repairing" && (
                     <button
@@ -536,7 +556,7 @@ const RepairDetail = ({ repairId }: { repairId: number }) => {
         {/* Complete ticket button */}
         {ticket.repair_status === "repairing" && ticket.technician === currentUser?.id && (
           <div className="bg-white rounded-xl border border-gray-3 p-5 text-center">
-            {!ticket.actual_cost && (
+            {(ticket.actual_cost === null || ticket.actual_cost === undefined) && (
               <div className="mb-4 px-4 py-3 rounded-lg bg-yellow-light-4 text-yellow text-sm font-medium">
                 ⚠ Bạn chưa nhập chi phí thực tế. Vui lòng cập nhật chi phí thực tế trước khi đánh dấu sửa xong.
               </div>
@@ -548,7 +568,7 @@ const RepairDetail = ({ repairId }: { repairId: number }) => {
             </p>
             <button
               onClick={handleMarkRepaired}
-              disabled={completing || !ticket.actual_cost}
+              disabled={completing || ticket.actual_cost === null || ticket.actual_cost === undefined}
               className="bg-green text-white px-8 py-3 rounded-xl font-semibold hover:bg-green-700 disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {completing ? "Đang cập nhật..." : "✓ Đã sửa xong"}

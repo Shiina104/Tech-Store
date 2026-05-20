@@ -46,11 +46,12 @@ export type RepairTicket = {
   product_name: string | null;
   product_description: string | null;
   repair_status: "reception" | "repairing" | "repaired" | "completed" | "cancelled";
-  issue_decrpition: string | null;
+  issue_description: string | null;
   estimated_cost: string | null;
   actual_cost: string | null;
   payment_status: "unpaid" | "paid" | "cancelled";
   work_logs: WorkLog[];
+  warranty_info: { is_under_warranty: boolean; end_date: string | null } | null;
   active: boolean;
   created_at: string;
   updated_at: string;
@@ -71,7 +72,7 @@ export type CreateRepairPayload = {
   customer_phone?: string;
   product?: number;
   product_description?: string;
-  issue_decrpition?: string;
+  issue_description?: string;
   estimated_cost?: string;
 };
 
@@ -101,7 +102,7 @@ export type PatchRepairPayload = {
   customer_name?: string;
   customer_phone?: string;
   product_description?: string;
-  issue_decrpition?: string;
+  issue_description?: string;
   estimated_cost?: string;
   actual_cost?: string;
   repair_status?: string;

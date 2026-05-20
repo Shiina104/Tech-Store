@@ -9,11 +9,11 @@ from rest_framework.response import Response
 
 from apps.notifications.services import send_notification
 from apps.invoices.services import create_order_invoice
-from apps.orders.models import Order, Warranty
-from apps.orders.serializers import OrderCreateSerializer, OrderSerializer, OrderUpdateSerializer, WarrantySerializer
+from apps.orders.models import Order, OrderLog, Warranty
+from apps.orders.serializers import OrderCreateSerializer, OrderLogSerializer, OrderSerializer, OrderUpdateSerializer, WarrantySerializer
 from apps.products.models import ProductStock
 from common.paginators import BasePaginator
-from common.perms import IsSalerOrManager
+from common.perms import IsAdminOrBranchManager, IsSalerOrManager
 
 
 class OrderViewSet(viewsets.ModelViewSet):
@@ -56,8 +56,10 @@ class OrderViewSet(viewsets.ModelViewSet):
             else:
                 # mode=takeon or default: orders assigned to this saler
                 queryset = queryset.filter(saler=user).order_by("-created_at")
-        elif user.role == "branch_manager":
+        elif user.role == "branch_manager" :
             queryset = queryset.filter(saler__staff_profile__branch=user.branch).order_by("-created_at")
+        elif user.role == "admin":
+            queryset = queryset.order_by("-created_at")
 
         params = self.request.query_params
         from_date = params.get("from_date")
@@ -152,6 +154,11 @@ class OrderViewSet(viewsets.ModelViewSet):
         order.payment_status = "cancelled"
         order.save()
 
+        OrderLog.objects.create(
+            order=order, actor=request.user, action="cancelled",
+            old_value="pending", new_value="cancelled",
+        )
+
         if order.saler and order.saler.branch:
             for item in order.order_items.all():
                 stock = ProductStock.objects.filter(product=item.product, branch=order.saler.branch).first()
@@ -189,6 +196,11 @@ class OrderViewSet(viewsets.ModelViewSet):
         order.status = "accepted"
         order.save(update_fields=["saler", "status", "updated_at"])
 
+        OrderLog.objects.create(
+            order=order, actor=request.user, action="accepted",
+            old_value="pending", new_value="accepted",
+        )
+
         if request.user.branch:
             for item in order.order_items.all():
                 stock = ProductStock.objects.filter(product=item.product, branch=request.user.branch).first()
@@ -221,6 +233,11 @@ class OrderViewSet(viewsets.ModelViewSet):
 
         order.payment_status = "paid"
         order.save()
+
+        OrderLog.objects.create(
+            order=order, actor=request.user, action="payment_confirmed",
+            old_value="unpaid", new_value="paid",
+        )
 
         create_order_invoice(order, staff=request.user, amount_paid=amount_paid)
 
@@ -262,6 +279,11 @@ class OrderViewSet(viewsets.ModelViewSet):
         if tracking_number is not None:
             order.tracking_number = tracking_number
         order.save()
+
+        OrderLog.objects.create(
+            order=order, actor=request.user, action="shipping_update",
+            old_value=None, new_value=new_status,
+        )
 
         status_label = dict(Order.SHIPPING_STATUS_CHOICES).get(new_status, new_status)
         if order.customer:
@@ -326,3 +348,21 @@ class WarrantyViewSet(viewsets.ReadOnlyModelViewSet):
             )
         except Warranty.DoesNotExist:
             return Response({"exists": False})
+
+
+class OrderLogViewSet(viewsets.ReadOnlyModelViewSet):
+    """Lịch sử thao tác đơn hàng — chỉ branch_manager và admin."""
+    serializer_class = OrderLogSerializer
+    pagination_class = BasePaginator
+    permission_classes = [IsAdminOrBranchManager]
+
+    def get_queryset(self):
+        user = self.request.user
+        qs = OrderLog.objects.select_related("order", "actor").all()
+        if user.role == "branch_manager" and user.branch:
+            qs = qs.filter(order__saler__staff_profile__branch=user.branch)
+        order_id = self.request.query_params.get("order_id")
+        if order_id:
+            qs = qs.filter(order_id=order_id)
+        return qs.order_by("-created_at")
+

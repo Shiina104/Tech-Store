@@ -234,8 +234,8 @@ const CreateRepairPage = ({ prefillName = "", prefillPhone = "", prefillCustomer
               <textarea
                 rows={4}
                 placeholder="Khách mô tả vấn đề..."
-                value={form.issue_decrpition ?? ""}
-                onChange={(e) => setForm((f) => ({ ...f, issue_decrpition: e.target.value }))}
+                value={form.issue_description ?? ""}
+                onChange={(e) => setForm((f) => ({ ...f, issue_description: e.target.value }))}
                 className="w-full border border-gray-3 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-blue resize-none"
               />
             </div>

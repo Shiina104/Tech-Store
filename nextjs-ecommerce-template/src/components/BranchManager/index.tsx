@@ -7,12 +7,14 @@ import StatsTab from "./StatsTab";
 import StaffTab from "./StaffTab";
 import InventoryTab from "./InventoryTab";
 import AnalyticsTab from "./AnalyticsTab";
+import LogsTab from "../Admin/LogsTab";
 
 const TABS = [
   { key: "stats", label: "📊 Tổng quan" },
   { key: "staff", label: "👥 Nhân viên" },
   { key: "inventory", label: "📦 Kho hàng" },
   { key: "analytics", label: "📈 Thống kê" },
+  { key: "logs",      label: "📋 Nhật ký" },
 ];
 
 const BranchManagerDashboard = () => {
@@ -51,6 +53,7 @@ const BranchManagerDashboard = () => {
       {tab === "staff" && <StaffTab />}
       {tab === "inventory" && <InventoryTab />}
       {tab === "analytics" && <AnalyticsTab />}
+      {tab === "logs"      && <LogsTab branchManagerMode />}
     </section>
   );
 };

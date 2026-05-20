@@ -71,6 +71,8 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
                 queryset = queryset.filter(status="waiting")
             elif mode == "takeon":
                 queryset = queryset.filter(receptionist=user).order_by("-created_at")
+        elif user.role == "admin":
+            queryset = queryset.order_by("-created_at")
 
         queryset = apply_queue_ticket_filters(
             queryset,

@@ -190,10 +190,10 @@ const TechnicianRepairList = () => {
                 <div>
                   <p className="text-xs text-gray-400 mb-0.5">Thiết bị</p>
                   <p className="font-medium text-dark">{t.product_name ?? t.product_description ?? "—"}</p>
-                  {t.issue_decrpition && (
+                  {t.issue_description && (
                     <>
                       <p className="text-xs text-gray-400 mb-0.5 mt-2">Vấn đề</p>
-                      <p className="text-dark">{t.issue_decrpition}</p>
+                      <p className="text-dark">{t.issue_description}</p>
                     </>
                   )}
                 </div>

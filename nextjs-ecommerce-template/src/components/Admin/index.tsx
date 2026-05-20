@@ -12,6 +12,7 @@ import ProductsTab from "./ProductsTab";
 import OrdersTab from "./OrdersTab";
 import QueuesTab from "./QueuesTab";
 import RepairsTab from "./RepairsTab";
+import LogsTab from "./LogsTab";
 
 const TABS = [
   { key: "stats",      label: "📊 Tổng quan" },
@@ -23,6 +24,7 @@ const TABS = [
   { key: "orders",     label: "🛒 Đơn hàng" },
   { key: "queues",     label: "🔢 Hàng chờ" },
   { key: "repairs",    label: "🔧 Sửa chữa" },
+  { key: "logs",      label: "📋 Nhật ký" },
 ];
 
 const AdminDashboard = () => {
@@ -69,6 +71,7 @@ const AdminDashboard = () => {
         {tab === "orders"     && <OrdersTab />}
         {tab === "queues"     && <QueuesTab />}
         {tab === "repairs"    && <RepairsTab />}
+        {tab === "logs"       && <LogsTab />}
       </div>
     </section>
   );

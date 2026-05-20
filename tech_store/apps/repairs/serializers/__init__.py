@@ -1,1 +1,2 @@
 from .repair_serializer import RepairStepSerializer, RepairStepUseSerializer, RepairTicketCreateSerializer, RepairTicketQueueSerializer, RepairTicketSerializer, WorkLogSerializer
+from .repair_log_serializer import RepairLogSerializer

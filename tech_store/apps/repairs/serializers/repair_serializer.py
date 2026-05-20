@@ -2,6 +2,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from apps.repairs.models import RepairStep, RepairStepUse, RepairTicket, WorkLog
+from apps.orders.models import Warranty
 
 
 class RepairStepUseSerializer(serializers.ModelSerializer):
@@ -51,6 +52,7 @@ class RepairTicketSerializer(serializers.ModelSerializer):
     product_name = serializers.CharField(source="product.name", read_only=True)
     branch_name = serializers.CharField(source="branch.name", read_only=True)
     work_logs = WorkLogSerializer(source="repair_ticket_work_logs", many=True, read_only=True)
+    warranty_info = serializers.SerializerMethodField()
 
     class Meta:
         model = RepairTicket
@@ -71,11 +73,12 @@ class RepairTicketSerializer(serializers.ModelSerializer):
             "product_name",
             "product_description",
             "repair_status",
-            "issue_decrpition",
+            "issue_description",
             "estimated_cost",
             "actual_cost",
             "payment_status",
             "work_logs",
+            "warranty_info",
             "active",
             "created_at",
             "updated_at",
@@ -90,6 +93,23 @@ class RepairTicketSerializer(serializers.ModelSerializer):
             return full or obj.customer.username
         return "Khách vãng lai"
 
+    def get_warranty_info(self, obj):
+        """Kiểm tra bảo hành còn hiệu lực cho sản phẩm (và khách hàng nếu có)."""
+        if not obj.product:
+            return None
+        now = timezone.now()
+        qs = Warranty.objects.filter(product=obj.product, active=True)
+        if obj.customer:
+            qs = qs.filter(order__customer=obj.customer)
+        active = qs.filter(end_date__gt=now).order_by("-end_date").first()
+        if active:
+            return {"is_under_warranty": True, "end_date": active.end_date.isoformat()}
+        # Tìm bảo hành đã hết hạn gần nhất
+        expired = qs.filter(end_date__lte=now).order_by("-end_date").first()
+        if expired:
+            return {"is_under_warranty": False, "end_date": expired.end_date.isoformat()}
+        return {"is_under_warranty": False, "end_date": None}
+
 
 class RepairTicketCreateSerializer(serializers.ModelSerializer):
     class Meta:
@@ -102,7 +122,7 @@ class RepairTicketCreateSerializer(serializers.ModelSerializer):
             "customer_phone",
             "product",
             "product_description",
-            "issue_decrpition",
+            "issue_description",
             "estimated_cost",
         ]
         extra_kwargs = {
@@ -112,7 +132,7 @@ class RepairTicketCreateSerializer(serializers.ModelSerializer):
             "customer_phone": {"required": False},
             "product": {"required": False},
             "product_description": {"required": False},
-            "issue_decrpition": {"required": False},
+            "issue_description": {"required": False},
             "estimated_cost": {"required": False},
         }
 
@@ -131,7 +151,7 @@ class RepairTicketQueueSerializer(serializers.ModelSerializer):
             "customer_display_name",
             "customer_phone",
             "product_description",
-            "issue_decrpition",
+            "issue_description",
             "repair_status",
             "created_at",
             "branch_id",
@@ -169,7 +189,7 @@ class RepairTicketQueueSerializer(serializers.ModelSerializer):
             "customer_display_name",
             "customer_phone",
             "product_description",
-            "issue_decrpition",
+            "issue_description",
             "created_at",
             "branch_id",
             "branch_name",
