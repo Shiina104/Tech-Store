@@ -60,12 +60,17 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         queryset = super().get_queryset()
         user = self.request.user
+        mode = self.request.query_params.get("mode")
 
-        if user.role == "customer":
-            queryset = queryset.filter(customer=user)
+        if user.role == "customer" or mode == "mine":
+            queryset = queryset.filter(customer=user).order_by("-created_at")
         elif user.role in STAFF_ROLES and user.role != "admin":
             if user.branch:
-                queryset = queryset.filter(branch=user.branch)
+                queryset = queryset.filter(branch=user.staff_profile.branch)
+            if mode == "available":
+                queryset = queryset.filter(status="waiting")
+            elif mode == "takeon":
+                queryset = queryset.filter(receptionist=user).order_by("-created_at")
 
         queryset = apply_queue_ticket_filters(
             queryset,
@@ -73,12 +78,10 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
             customer_id=self.request.query_params.get("customer_id"),
             receptionist_id=self.request.query_params.get("receptionist_id"),
             status=self.request.query_params.get("status"),
+            search=self.request.query_params.get("search"),
         )
 
-        # Customers see their own tickets newest-first; staff see by queue order
-        if user.role == "customer":
-            return queryset.order_by("-created_at")
-        return queryset.order_by("queue_number")
+        return queryset
 
     # ------------------------------------------------------------------ helpers
     def _notify_customer(self, ticket, title, message):
@@ -188,18 +191,24 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
     @action(methods=["post"], detail=True, url_path="cancel")
     def cancel(self, request, pk=None):
         """
-        Huy phieu: customer huy phieu cua minh, hoac staff huy bat ky phieu nao trong chi nhanh.
+        Huy phieu: customer huy phieu cua minh (chi khi dang cho),
+        hoac staff huy phieu o trang thai waiting / calling.
         POST /api/queue-tickets/{id}/cancel/
         """
         user = request.user
         ticket = get_object_or_404(QueueTicket, pk=pk, active=True)
 
-        if user.role == "customer" and ticket.customer_id != user.id:
-            return Response({"error": "Khong co quyen huy phieu nay"}, status=status.HTTP_403_FORBIDDEN)
-
-        if ticket.status in ["completed", "cancelled"]:
+        if user.role == "customer":
+            if ticket.customer_id != user.id:
+                return Response({"error": "Khong co quyen huy phieu nay"}, status=status.HTTP_403_FORBIDDEN)
+            if ticket.status != "waiting":
+                return Response(
+                    {"error": "Chi co the huy phieu khi dang o trang thai cho"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        elif ticket.status not in ["waiting", "calling"]:
             return Response(
-                {"error": f"Phieu da o trang thai '{ticket.get_status_display()}'"},
+                {"error": f"Phieu dang o trang thai '{ticket.get_status_display()}', khong the huy"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 

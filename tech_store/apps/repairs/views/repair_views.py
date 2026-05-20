@@ -7,6 +7,7 @@ from django.shortcuts import get_object_or_404
 from apps.notifications.services import send_notification
 from apps.invoices.services import create_repair_invoice
 from apps.repairs.models import RepairStep, RepairStepUse, RepairTicket, WorkLog
+from apps.orders.models import Warranty
 from apps.repairs.serializers import (
     RepairStepSerializer,
     RepairTicketCreateSerializer,
@@ -43,19 +44,20 @@ class RepairTicketViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         user = self.request.user
         queryset = super().get_queryset()
+        mode = self.request.query_params.get("mode")
 
-        if user.role == "customer":
+        if user.role == "customer" or mode == "mine":
             queryset = queryset.filter(customer=user)
         elif user.role == "receptionist":
             if user.branch:
                 queryset = queryset.filter(branch=user.branch).order_by("-created_at")
         elif user.role == "technician":
-            mode = self.request.query_params.get("mode", "mine")
             if mode == "available":
                 queryset = queryset.filter(technician__isnull=True, repair_status="reception").order_by("created_at")
                 if user.branch:
                     queryset = queryset.filter(branch=user.branch).order_by("created_at")
             else:
+                # mode=takeon or default: repairs assigned to this technician
                 queryset = queryset.filter(technician=user).order_by("-created_at")
         elif user.role == "branch_manager":
             if user.branch:
@@ -316,7 +318,6 @@ class RepairTicketViewSet(viewsets.ModelViewSet):
                     )
             # Auto-create warranties for products installed during repair
             if ticket.customer:
-                from apps.orders.models import Warranty
                 used_product_ids = (
                     RepairStepUse.objects
                     .filter(step__work_log__repair_ticket=ticket, active=True)

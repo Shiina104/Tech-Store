@@ -8,13 +8,7 @@ from dateutil.relativedelta import relativedelta
 
 class Warranty(BaseModel):
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name='order_warranties', null=True, blank=True)
-    repair_ticket = models.ForeignKey(
-        'repairs.RepairTicket',
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name='repair_warranties',
-    )
+    repair_ticket = models.ForeignKey('repairs.RepairTicket', on_delete=models.SET_NULL, null=True, blank=True, related_name='repair_warranties')
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name='product_warranties')
     start_date = models.DateTimeField(auto_now_add=True)
     end_date = models.DateTimeField(null=True, blank=True)

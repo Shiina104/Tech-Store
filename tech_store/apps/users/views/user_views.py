@@ -9,7 +9,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from apps.users.models import Branch, StaffProfile, User
 from apps.users.serializers import BranchSerializer, ChangePasswordSerializer, StaffProfileSerializer, UserLoginSerializer, UserRegisterSerializer, UserSerializer
 from common.paginators import BasePaginator
-from common.perms import IsAdmin, IsAdminOrBranchManager
+from common.perms import IsAdmin, IsAdminOrBranchManager, IsSalerOrReceptionistOrManager
 
 
 @api_view(["GET"])
@@ -256,16 +256,56 @@ def change_password(request):
 
 
 class UserViewSet(viewsets.ModelViewSet):
-    queryset = User.objects.filter(is_active=True).all()
+    queryset = User.objects.all()
     serializer_class = UserSerializer
     pagination_class = BasePaginator
 
     def get_permissions(self):
-        if self.action in ["current_user", "update_profile", "customers"]:
+        if self.action in ["current_user", "update_profile"]:
             return [permissions.IsAuthenticated()]
+        if self.action in ["customers"]:
+            return [IsSalerOrReceptionistOrManager()]
+        if self.action in ["deactivate", "activate"]:
+            return [IsAdmin()]
         if self.action in ["list", "retrieve", "by_branch", "update", "partial_update", "destroy", "create"]:
             return [IsAdminOrBranchManager()]
         return [permissions.IsAuthenticated()]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        # Non-admin sees only active users
+        user = self.request.user
+        if not (user.is_authenticated and user.role == "admin"):
+            queryset = queryset.filter(is_active=True)
+        role = self.request.query_params.get("role")
+        branch_id = self.request.query_params.get("branch_id")
+        if role:
+            queryset = queryset.filter(role=role)
+        if branch_id:
+            queryset = queryset.filter(staff_profile__branch_id=branch_id)
+        return queryset
+
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+        instance.is_active = False
+        instance.save(update_fields=["is_active"])
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(methods=["post"], detail=True, url_path="deactivate")
+    def deactivate(self, request, pk=None):
+        instance = self.get_object()
+        instance.is_active = False
+        instance.save(update_fields=["is_active"])
+        return Response({"message": "\u0110\u00e3 v\u00f4 hi\u1ec7u ho\u00e1 t\u00e0i kho\u1ea3n."})
+
+    @action(methods=["post"], detail=True, url_path="activate")
+    def activate(self, request, pk=None):
+        instance = User.objects.filter(pk=pk).first()
+        if not instance:
+            return Response({"error": "Kh\u00f4ng t\u00ecm th\u1ea5y ng\u01b0\u1eddi d\u00f9ng."}, status=status.HTTP_404_NOT_FOUND)
+        instance.is_active = True
+        instance.save(update_fields=["is_active"])
+        return Response({"message": "\u0110\u00e3 k\u00edch ho\u1ea1t t\u00e0i kho\u1ea3n."})
 
     def create(self, request, *args, **kwargs):
         # Allow admin to create customers directly
@@ -283,18 +323,6 @@ class UserViewSet(viewsets.ModelViewSet):
             },
             status=status.HTTP_405_METHOD_NOT_ALLOWED,
         )
-
-    def get_queryset(self):
-        queryset = super().get_queryset()
-        role = self.request.query_params.get("role")
-        branch_id = self.request.query_params.get("branch_id")
-
-        if role:
-            queryset = queryset.filter(role=role)
-        if branch_id:
-            queryset = queryset.filter(staff_profile__branch_id=branch_id)
-
-        return queryset
 
     @action(methods=["get", "patch"], detail=False, url_path="current")
     def current_user(self, request):
@@ -366,7 +394,7 @@ class UserViewSet(viewsets.ModelViewSet):
 
 
 class BranchViewSet(viewsets.ModelViewSet):
-    queryset = Branch.objects.filter(active=True).all()
+    queryset = Branch.objects.all()
     serializer_class = BranchSerializer
     pagination_class = BasePaginator
 
@@ -377,6 +405,10 @@ class BranchViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         queryset = super().get_queryset()
+        # Non-admin sees only active branches
+        user = self.request.user
+        if not (user.is_authenticated and user.role == "admin"):
+            queryset = queryset.filter(active=True)
         kw = self.request.query_params.get("q")
         if kw:
             queryset = queryset.filter(Q(name__icontains=kw) | Q(address__icontains=kw))
@@ -387,6 +419,94 @@ class BranchViewSet(viewsets.ModelViewSet):
         instance.active = False
         instance.save(update_fields=["active"])
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(methods=["post"], detail=True, url_path="activate")
+    def activate(self, request, pk=None):
+        instance = Branch.objects.filter(pk=pk).first()
+        if not instance:
+            return Response({"error": "Kh\u00f4ng t\u00ecm th\u1ea5y chi nh\u00e1nh."}, status=status.HTTP_404_NOT_FOUND)
+        instance.active = True
+        instance.save(update_fields=["active"])
+        return Response({"message": "\u0110\u00e3 k\u00edch ho\u1ea1t chi nh\u00e1nh."})
+
+
+@api_view(["GET"])
+@permission_classes([permissions.AllowAny])
+def public_branches(request):
+    """Public endpoint — returns basic branch info for the contact page."""
+    branches = Branch.objects.filter(active=True).values(
+        "id", "name", "address", "phone", "email", "opening_hours"
+    )
+    return Response(list(branches))
+
+
+@api_view(["POST"])
+@permission_classes([permissions.AllowAny])
+def contact_branch(request):
+    """Send a contact email to a branch. No authentication required."""
+    from django.core.mail import EmailMessage
+    from django.core.validators import validate_email
+    from django.core.exceptions import ValidationError
+
+    data = request.data
+    branch_id = data.get("branch_id")
+    first_name = str(data.get("first_name", "")).strip()
+    last_name = str(data.get("last_name", "")).strip()
+    sender_email = str(data.get("email", "")).strip()
+    phone = str(data.get("phone", "")).strip()
+    subject = str(data.get("subject", "")).strip() or "Li\u00ean h\u1ec7 kh\u00e1ch h\u00e0ng"
+    message = str(data.get("message", "")).strip()
+
+    # Validation
+    errors = {}
+    if not first_name:
+        errors["first_name"] = "Vui l\u00f2ng nh\u1eadp h\u1ecd."
+    if not last_name:
+        errors["last_name"] = "Vui l\u00f2ng nh\u1eadp t\u00ean."
+    if not sender_email:
+        errors["email"] = "Vui l\u00f2ng nh\u1eadp email."
+    else:
+        try:
+            validate_email(sender_email)
+        except ValidationError:
+            errors["email"] = "Email kh\u00f4ng h\u1ee3p l\u1ec7."
+    if not message:
+        errors["message"] = "Vui l\u00f2ng nh\u1eadp n\u1ed9i dung."
+    if not branch_id:
+        errors["branch_id"] = "Vui l\u00f2ng ch\u1ecdn chi nh\u00e1nh."
+
+    if errors:
+        return Response({"errors": errors}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        branch = Branch.objects.get(pk=branch_id, active=True)
+    except Branch.DoesNotExist:
+        return Response({"error": "Chi nh\u00e1nh kh\u00f4ng t\u1ed3n t\u1ea1i."}, status=status.HTTP_404_NOT_FOUND)
+
+    recipient = branch.email
+    if not recipient:
+        return Response({"error": "Chi nh\u00e1nh n\u00e0y ch\u01b0a c\u00f3 email li\u00ean h\u1ec7."}, status=status.HTTP_400_BAD_REQUEST)
+
+    full_name = f"{first_name} {last_name}"
+    body = (
+        f"H\u1ecd t\u00ean: {full_name}\n"
+        f"Email: {sender_email}\n"
+        f"S\u1ed1 \u0111i\u1ec7n tho\u1ea1i: {phone or 'Kh\u00f4ng c\u00f3'}\n\n"
+        f"N\u1ed9i dung:\n{message}"
+    )
+
+    try:
+        email = EmailMessage(
+            subject=f"[TechStore] {subject}",
+            body=body,
+            to=[recipient],
+            reply_to=[sender_email],
+        )
+        email.send(fail_silently=False)
+    except Exception as exc:
+        return Response({"error": f"Kh\u00f4ng g\u1eedi \u0111\u01b0\u1ee3c email: {exc}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    return Response({"message": "G\u1eedi th\u00e0nh c\u00f4ng!"})
 
 
 @api_view(["GET"])

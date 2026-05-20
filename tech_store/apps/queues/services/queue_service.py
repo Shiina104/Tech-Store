@@ -1,4 +1,7 @@
-def apply_queue_ticket_filters(queryset, *, branch_id=None, customer_id=None, receptionist_id=None, status=None):
+from django.db.models import Q
+
+
+def apply_queue_ticket_filters(queryset, *, branch_id=None, customer_id=None, receptionist_id=None, status=None, search=None):
     if branch_id:
         queryset = queryset.filter(branch_id=branch_id)
     if customer_id:
@@ -6,7 +9,12 @@ def apply_queue_ticket_filters(queryset, *, branch_id=None, customer_id=None, re
     if receptionist_id:
         queryset = queryset.filter(receptionist_id=receptionist_id)
     if status:
-        queryset = queryset.filter(status=status)
+        statuses = [s.strip() for s in status.split(",") if s.strip()]
+        queryset = queryset.filter(status__in=statuses)
+    if search:
+        queryset = queryset.filter(
+            Q(customer_name__icontains=search) | Q(customer_phone__icontains=search)
+        )
     return queryset
 
 

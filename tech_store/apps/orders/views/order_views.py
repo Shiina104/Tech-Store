@@ -35,11 +35,11 @@ class OrderViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         user = self.request.user
         queryset = super().get_queryset()
+        mode = self.request.query_params.get("mode")
 
-        if user.role == "customer":
+        if user.role == "customer" or mode == "mine":
             queryset = queryset.filter(customer=user).order_by("-created_at")
         elif user.role == "saler":
-            mode = self.request.query_params.get("mode", "my")
             if mode == "available":
                 # Unassigned orders filtered by saler's branch
                 branch = None
@@ -54,7 +54,7 @@ class OrderViewSet(viewsets.ModelViewSet):
                 else:
                     queryset = queryset.filter(saler__isnull=True).order_by("created_at")
             else:
-                # Default: orders already assigned to this saler
+                # mode=takeon or default: orders assigned to this saler
                 queryset = queryset.filter(saler=user).order_by("-created_at")
         elif user.role == "branch_manager":
             queryset = queryset.filter(saler__staff_profile__branch=user.branch).order_by("-created_at")
@@ -295,8 +295,9 @@ class WarrantyViewSet(viewsets.ReadOnlyModelViewSet):
     def get_queryset(self):
         user = self.request.user
         queryset = super().get_queryset()
+        mode = self.request.query_params.get("mode")
 
-        if user.role == "customer":
+        if user.role == "customer" or mode == "mine":
             queryset = queryset.filter(
                 Q(order__customer=user) | Q(repair_ticket__customer=user)
             )

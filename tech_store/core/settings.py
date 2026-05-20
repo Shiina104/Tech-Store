@@ -176,3 +176,12 @@ CORS_ALLOWED_ORIGINS = [
 ]
 
 CORS_ALLOW_CREDENTIALS = True
+
+# Email settings — Gmail SMTP với App Password
+EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+EMAIL_HOST = 'smtp.gmail.com'
+EMAIL_PORT = 587
+EMAIL_USE_TLS = True
+EMAIL_HOST_USER = 'nqqone@gmail.com'
+EMAIL_HOST_PASSWORD = 'kbvcutnvrhkmrqqd'  # App Password 16 ký tự (không dấu cách), tạo tại myaccount.google.com/apppasswords
+DEFAULT_FROM_EMAIL = 'TechStore'

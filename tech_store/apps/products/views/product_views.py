@@ -14,21 +14,41 @@ from common.perms import IsAdminOrBranchManager, IsSalerOrReceptionistOrManager
 
 
 class CategoryViewSet(viewsets.ModelViewSet):
-    queryset = Category.objects.filter(active=True).all()
+    queryset = Category.objects.all()
     serializer_class = CategorySerializer
     pagination_class = BasePaginator
 
     def get_queryset(self):
-        return super().get_queryset().annotate(products_count=Count('products', distinct=True))
+        queryset = super().get_queryset()
+        # Public list shows only active; admin sees all
+        user = self.request.user
+        if self.action in ["list", "retrieve"] and not (user.is_authenticated and getattr(user, "role", None) in ["admin", "branch_manager"]):
+            queryset = queryset.filter(active=True)
+        return queryset.annotate(products_count=Count('products', distinct=True))
 
     def get_permissions(self):
         if self.action in ["list", "retrieve"]:
             return [permissions.AllowAny()]
         return [IsAdminOrBranchManager()]
 
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+        instance.active = False
+        instance.save(update_fields=["active"])
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(methods=["post"], detail=True, url_path="activate")
+    def activate(self, request, pk=None):
+        instance = Category.objects.filter(pk=pk).first()
+        if not instance:
+            return Response({"error": "Kh\u00f4ng t\u00ecm th\u1ea5y danh m\u1ee5c."}, status=status.HTTP_404_NOT_FOUND)
+        instance.active = True
+        instance.save(update_fields=["active"])
+        return Response({"message": "\u0110\u00e3 k\u00edch ho\u1ea1t danh m\u1ee5c."})
+
 
 class ProductViewSet(viewsets.ModelViewSet):
-    queryset = Product.objects.filter(active=True).select_related("category").all()
+    queryset = Product.objects.all().select_related("category")
     serializer_class = ProductSerializer
     pagination_class = BasePaginator
     parser_classes = [MultiPartParser, FormParser, JSONParser]
@@ -39,13 +59,33 @@ class ProductViewSet(viewsets.ModelViewSet):
         return [IsAdminOrBranchManager()]
 
     def get_queryset(self):
+        queryset = super().get_queryset()
+        # Public actions see only active products; admin sees all
+        user = self.request.user
+        if self.action in ["list", "retrieve", "by_category", "search"] and not (user.is_authenticated and getattr(user, "role", None) in ["admin", "branch_manager", "saler", "receptionist", "technician"]):
+            queryset = queryset.filter(active=True)
         return apply_product_filters(
-            super().get_queryset(),
+            queryset,
             category_id=self.request.query_params.get("category_id"),
             keyword=self.request.query_params.get("q"),
             min_price=self.request.query_params.get("min_price"),
             max_price=self.request.query_params.get("max_price"),
         )
+
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+        instance.active = False
+        instance.save(update_fields=["active"])
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(methods=["post"], detail=True, url_path="activate")
+    def activate(self, request, pk=None):
+        instance = Product.objects.filter(pk=pk).first()
+        if not instance:
+            return Response({"error": "Kh\u00f4ng t\u00ecm th\u1ea5y s\u1ea3n ph\u1ea9m."}, status=status.HTTP_404_NOT_FOUND)
+        instance.active = True
+        instance.save(update_fields=["active"])
+        return Response({"message": "\u0110\u00e3 k\u00edch ho\u1ea1t s\u1ea3n ph\u1ea9m."})
 
     def _parse_json_list(self, raw_value, field_name):
         if raw_value in (None, ""):
@@ -167,6 +207,52 @@ class ProductViewSet(viewsets.ModelViewSet):
             quantity_before=qty_before,
             quantity_change=quantity - qty_before,
             quantity_after=quantity,
+            note=note,
+            created_by=request.user,
+        )
+
+        return Response(ProductStockSerializer(stock).data)
+    
+    @action(methods=["post"], detail=True, url_path="import-stock")
+    def import_stock(self, request, pk):
+        if request.user.role not in ["branch_manager", "admin"]:
+            return Response({"error": "Not allowed to import stock"}, status=status.HTTP_403_FORBIDDEN)
+
+        branch_id = request.data.get("branch_id")
+        if not branch_id and request.user.role == "branch_manager":
+            branch_id = request.user.branch_id
+        quantity = request.data.get("quantity")
+        note = request.data.get("note", "")
+
+        if not branch_id:
+            return Response({"error": "branch_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+        if quantity is None:
+            return Response({"error": "quantity is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        quantity = int(quantity)
+
+        stock, created = ProductStock.objects.get_or_create(
+            product_id=pk,
+            branch_id=branch_id,
+            defaults={"quantity": quantity},
+        )
+
+        if created:
+            qty_before = 0
+            change_type = "import"
+        else:
+            qty_before = stock.quantity
+            change_type = "import"
+            stock.quantity += quantity
+            stock.save()
+
+        StockLog.objects.create(
+            product_id=pk,
+            branch_id=branch_id,
+            change_type=change_type,
+            quantity_before=qty_before,
+            quantity_change=quantity,
+            quantity_after=qty_before + quantity,
             note=note,
             created_by=request.user,
         )

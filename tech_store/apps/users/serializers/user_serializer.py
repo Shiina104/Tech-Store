@@ -159,7 +159,7 @@ class UserSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ("id", "username", "first_name", "last_name", "role", "email", "phone", "address", "avatar", "staff_profile")
+        fields = ("id", "username", "first_name", "last_name", "role", "email", "phone", "address", "is_active", "avatar", "staff_profile")
         read_only_fields = ["id"]
 
     def to_representation(self, instance):
