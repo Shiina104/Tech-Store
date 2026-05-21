@@ -39,7 +39,7 @@ def create_branches(n=3):
 
     for i in range(n):
         branch, created = Branch.objects.get_or_create(
-            name=f'Chi nhánh {i + 1} - {fake.city()}',
+            name=f'Chi nhánh {i + 1} - {fake.address()}, {fake.city()}',
             defaults={
                 'address': fake.address(),
                 'phone': fake.phone_number()[:10],  # Giới hạn 10 số
@@ -84,22 +84,22 @@ def create_categories():
     return categories
 
 
-def create_users(branches, n=30):
+def create_users(branches, n=25):
     """Tạo người dùng test"""
     print(f"\n3. Đang tạo {n} người dùng...")
 
     # Phân bổ roles
     roles = []
     for i in range(n):
-        if i < 20:
+        if i < 12:
             roles.append('customer')
-        elif i < 23:
+        elif i < 15:
             roles.append('saler')
-        elif i < 25:
+        elif i < 18:
             roles.append('receptionist')
-        elif i < 28:
+        elif i < 21:
             roles.append('technician')
-        elif i < 29:
+        elif i < 24:
             roles.append('branch_manager')
         else:
             roles.append('admin')
@@ -109,10 +109,9 @@ def create_users(branches, n=30):
 
     for i in range(n):
         role = roles[i]
-        branch = random.choice(branches) if role not in ['admin', 'customer'] else None
+        branch = branches[i % len(branches)] if role not in ['admin', 'customer'] else None
 
-        username = f"{role}_{i + 1}_{fake.user_name()}"
-
+        username = f"{role}_{i + 1}"
         # Kiểm tra username đã tồn tại chưa
         if User.objects.filter(username=username).exists():
             print(f"  • Username {username} đã tồn tại, bỏ qua")
@@ -126,7 +125,9 @@ def create_users(branches, n=30):
             last_name=fake.last_name(),
             role=role,
             phone=fake.phone_number()[:15],  # Giới hạn độ dài
-            is_active=True
+            is_active=True,
+            is_staff=True if role in ['saler', 'receptionist', 'technician', 'branch_manager', 'admin'] else False,
+            is_superuser=True if role == 'admin' else False
         )
 
         if role in ['saler', 'receptionist', 'technician', 'branch_manager', 'admin']:
@@ -135,7 +136,6 @@ def create_users(branches, n=30):
                 branch=branch,
                 employee_code=f"EMP{user.id:05d}",
                 full_name=f"{user.first_name} {user.last_name}".strip(),
-                position='manager' if role == 'branch_manager' else role,
                 working_methods=random.choice(['part_time', 'full_time']),
                 employment_status='working',
             )
@@ -359,7 +359,7 @@ def create_repair_tickets(users, products, branches, n=30):
             product=product,
             product_description=fake.text(max_nb_chars=100) if not product else '',
             repair_status=repair_status,
-            issue_decrpition=fake.text(max_nb_chars=200),
+            issue_description=fake.text(max_nb_chars=200),
             estimated_cost=random.randint(100000, 2000000) if random.random() > 0.3 else None,
             actual_cost=random.randint(100000,
                                        2000000) if repair_status == 'completed' and random.random() > 0.3 else None,
@@ -459,7 +459,7 @@ def main():
     categories = create_categories()
 
     # 3. Tạo users
-    users = create_users(branches, 30)
+    users = create_users(branches, 25)
 
     # 4. Tạo sản phẩm
     products = create_products(categories, 200)

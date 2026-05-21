@@ -182,12 +182,12 @@ npm run dev
 
 | Role | Username | Password |
 |---|---|---|
-| Admin | `admin` | `admin123` |
-| Branch Manager | `manager1` | `admin123` |
-| Saler | `saler1` | `admin123` |
-| Receptionist | `receptionist1` | `admin123` |
-| Technician | `technician1` | `admin123` |
-| Customer | `customer1` | `admin123` |
+| Admin | `admin_25` | `123456` |
+| Branch Manager | `branch_manager_22` | `123456` |
+| Saler | `saler_13` | `123456` |
+| Receptionist | `receptionist_16` | `123456` |
+| Technician | `technician_19` | `123456` |
+| Customer | `customer_1` | `123456` |
 
 ---
 
