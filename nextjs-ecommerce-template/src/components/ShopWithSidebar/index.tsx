@@ -14,7 +14,7 @@ import type { Product } from "@/types/product";
 import type { Category } from "@/types/category";
 
 const SERVER_PAGE_SIZE = 20;
-const PRICE_CAP = 60000000;
+const PRICE_CAP = 100000000;
 type SortValue = "0" | "1" | "2";
 
 const ShopWithSidebar = () => {
@@ -61,6 +61,7 @@ const ShopWithSidebar = () => {
   const [productStyle, setProductStyle] = useState("grid");
   const [productSidebar, setProductSidebar] = useState(false);
   const [stickyMenu, setStickyMenu] = useState(false);
+  const [searchInput, setSearchInput] = useState(searchParams.get("q") ?? "");
   const priceDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -273,6 +274,20 @@ const ShopWithSidebar = () => {
     }, 300);
   };
 
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const params = new URLSearchParams(searchParams.toString());
+    if (searchInput.trim()) {
+      params.set("q", searchInput.trim());
+    } else {
+      params.delete("q");
+    }
+    params.delete("page");
+    router.replace(params.toString() ? `${pathname}?${params.toString()}` : pathname, {
+      scroll: false,
+    });
+  };
+
   const handleSortChange = (nextSort: string) => {
     const normalizedSort: SortValue =
       nextSort === "1" || nextSort === "2" ? nextSort : "0";
@@ -434,6 +449,28 @@ const ShopWithSidebar = () => {
 
             {/* // <!-- Content Start --> */}
             <div className="xl:max-w-[870px] w-full">
+              {/* <!-- Search Bar --> */}
+              <form onSubmit={handleSearch} className="rounded-lg bg-white shadow-1 px-3 py-2.5 mb-4 flex gap-2">
+                <input
+                  type="text"
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  placeholder="Tìm kiếm sản phẩm..."
+                  className="flex-1 bg-transparent outline-none text-dark placeholder-dark-4 text-sm"
+                />
+                <button
+                  type="submit"
+                  aria-label="Tìm kiếm"
+                  className="flex items-center justify-center w-9 h-9 rounded-[5px] bg-blue text-white hover:bg-blue-dark ease-out duration-200"
+                >
+                  <svg className="fill-current" width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path fillRule="evenodd" clipRule="evenodd" d="M8.25 3C5.3505 3 3 5.3505 3 8.25C3 11.1495 5.3505 13.5 8.25 13.5C11.1495 13.5 13.5 11.1495 13.5 8.25C13.5 5.3505 11.1495 3 8.25 3ZM1.5 8.25C1.5 4.52208 4.52208 1.5 8.25 1.5C11.9779 1.5 15 4.52208 15 8.25C15 11.9779 11.9779 15 8.25 15C4.52208 15 1.5 11.9779 1.5 8.25Z" fill="" />
+                    <path fillRule="evenodd" clipRule="evenodd" d="M11.957 11.9571C12.2499 11.6642 12.7247 11.6642 13.0176 11.9571L16.2801 15.2196C16.573 15.5125 16.573 15.9874 16.2801 16.2803C15.9872 16.5732 15.5124 16.5732 15.2195 16.2803L11.957 13.0178C11.6641 12.7249 11.6641 12.25 11.957 11.9571Z" fill="" />
+                  </svg>
+                </button>
+              </form>
+              {/* <!-- Search Bar End --> */}
+
               <div className="rounded-lg bg-white shadow-1 pl-3 pr-2.5 py-2.5 mb-6">
                 <div className="flex items-center justify-between">
                   {/* <!-- top bar left --> */}

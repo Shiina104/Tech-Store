@@ -15,12 +15,17 @@ interface QueueTicket {
 }
 
 const STATUS_LABELS: Record<string, string> = {
-  waiting: "Chờ", calling: "Đang gọi", serving: "Đang phục vụ",
-  completed: "Hoàn thành", cancelled: "Đã huỷ",
+  waiting: "Chờ", 
+  calling: "Đang gọi", 
+  serving: "Đang phục vụ",
+  completed: "Hoàn thành", 
+  cancelled: "Đã huỷ",
 };
 const STATUS_CLASS: Record<string, string> = {
-  waiting: "bg-yellow-light-4 text-yellow", calling: "bg-blue/10 text-blue",
-  serving: "bg-green-light-6 text-green", completed: "bg-gray-2 text-dark-5",
+  waiting: "bg-yellow-light-4 text-yellow", 
+  calling: "bg-blue/10 text-blue",
+  serving: "bg-orange-light-6 text-orange-dark", 
+  completed: "bg-green-light-6 text-green",
   cancelled: "bg-red-light-6 text-red",
 };
 

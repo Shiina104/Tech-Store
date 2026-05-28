@@ -1,20 +1,190 @@
 "use client";
-import React, { useState } from "react";
+import React, { useState, useEffect, useMemo } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Breadcrumb from "../Common/Breadcrumb";
 import SingleGridItem from "../Shop/SingleGridItem";
 import SingleListItem from "../Shop/SingleListItem";
 import CustomSelect from "../ShopWithSidebar/CustomSelect";
+import type { Product } from "@/types/product";
+import { fetchShopData } from "../Shop/shopData";
+import type { ShopProductsResponse } from "../Shop/shopData";
 
-import shopData from "../Shop/shopData";
+const SERVER_PAGE_SIZE = 20;
+type SortValue = "0" | "1" | "2";
+  
 
 const ShopWithoutSidebar = () => {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const [productStyle, setProductStyle] = useState("grid");
+  const [products, setProducts] = useState<Product[]>([]);
+  const [productsLoading, setProductsLoading] = useState(true);
+  const [productsError, setProductsError] = useState("");
+  const [totalProducts, setTotalProducts] = useState(0);
+  const [pageSize, setPageSize] = useState(SERVER_PAGE_SIZE);
+  const [searchInput, setSearchInput] = useState(searchParams.get("q") ?? "");
+  
+  const initialSort = useMemo<SortValue>(() => {
+    const sortParam = searchParams.get("sort");
+    return sortParam === "1" || sortParam === "2" ? sortParam : "0";
+  }, [searchParams]);
 
+  const initialPage = useMemo(() => {
+    const pageParam = Number.parseInt(searchParams.get("page") ?? "", 10);
+    return Number.isFinite(pageParam) && pageParam > 0 ? pageParam : 1;
+  }, [searchParams]);
+  
+  const [sortBy, setSortBy] = useState<SortValue>(initialSort);
+  const [currentPage, setCurrentPage] = useState(initialPage);
+  
   const options = [
     { label: "Latest Products", value: "0" },
     { label: "Best Selling", value: "1" },
     { label: "Old Products", value: "2" },
   ];
+
+  const totalPages = Math.max(1, Math.ceil(totalProducts / pageSize));
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
+  const paginationItems = useMemo(() => {
+    if (totalPages <= 7) {
+      return Array.from({ length: totalPages }, (_, index) => index + 1);
+    }
+
+    if (currentPage <= 4) {
+      return [1, 2, 3, 4, 5, "...", totalPages] as const;
+    }
+
+    if (currentPage >= totalPages - 3) {
+      return [
+        1,
+        "...",
+        totalPages - 4,
+        totalPages - 3,
+        totalPages - 2,
+        totalPages - 1,
+        totalPages,
+      ] as const;
+    }
+
+    return [
+      1,
+      "...",
+      currentPage - 1,
+      currentPage,
+      currentPage + 1,
+      "...",
+      totalPages,
+    ] as const;
+  }, [currentPage, totalPages]);
+
+  const handlePageChange = (nextPage: number) => {
+    const normalizedPage = Math.max(1, Math.min(totalPages, nextPage));
+    setCurrentPage(normalizedPage);
+
+    const params = new URLSearchParams(searchParams.toString());
+    if (normalizedPage > 1) {
+      params.set("page", String(normalizedPage));
+    } else {
+      params.delete("page");
+    }
+
+    router.replace(params.toString() ? `${pathname}?${params.toString()}` : pathname, {
+      scroll: false,
+    });
+
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const params = new URLSearchParams(searchParams.toString());
+    if (searchInput.trim()) {
+      params.set("q", searchInput.trim());
+    } else {
+      params.delete("q");
+    }
+    params.delete("page");
+    router.replace(params.toString() ? `${pathname}?${params.toString()}` : pathname, {
+      scroll: false,
+    });
+  };
+
+  useEffect(() => {
+    const loadProducts = async () => {
+      setProductsLoading(true);
+      setProductsError("");
+      try {
+        const response: ShopProductsResponse = await fetchShopData({
+          page: currentPage,
+          q: searchParams.get("q") ?? undefined,
+        });
+        setProducts(response.results);
+        setTotalProducts(typeof response.count === "number" ? response.count : response.results.length);
+
+        if (response.results.length > 0 && currentPage === 1) {
+          setPageSize(response.results.length);
+        }
+      } catch {
+        setProducts([]);
+        setTotalProducts(0);
+        setProductsError("Không tải được sản phẩm. Vui lòng thử lại.");
+      } finally {
+        setProductsLoading(false);
+      }
+    };
+
+    loadProducts();
+  }, [ currentPage, searchParams ]);
+
+  const handleSortChange = (nextSort: string) => {
+    const normalizedSort: SortValue =
+      nextSort === "1" || nextSort === "2" ? nextSort : "0";
+    setSortBy(normalizedSort);
+    setCurrentPage(1);
+
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete("sort");
+
+    if (normalizedSort !== "0") {
+      params.set("sort", normalizedSort);
+    }
+
+    params.delete("page");
+    router.replace(params.toString() ? `${pathname}?${params.toString()}` : pathname, {
+      scroll: false,
+    });
+  };
+
+  const sortedProducts = useMemo(() => {
+    const rows = [...products];
+
+    const getProductPrice = (product: Product): number => {
+      const normalized = String(product.selling_price ?? product.price ?? "0").replace(/[^\d.-]/g, "");
+      const parsed = Number(normalized);
+      return Number.isFinite(parsed) ? parsed : 0;
+    };
+
+    if (sortBy === "2") {
+      return rows.sort(
+        (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+      );
+    }
+
+    if (sortBy === "1") {
+      return rows.sort((a, b) => getProductPrice(b) - getProductPrice(a));
+    }
+
+    return rows.sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
+  }, [products, sortBy]);
 
   return (
     <>
@@ -27,15 +197,41 @@ const ShopWithoutSidebar = () => {
           <div className="flex gap-7.5">
             {/* // <!-- Content Start --> */}
             <div className="w-full">
+              {/* <!-- Search Bar --> */}
+              <form onSubmit={handleSearch} className="rounded-lg bg-white shadow-1 px-3 py-2.5 mb-4 flex gap-2">
+                <input
+                  type="text"
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  placeholder="Tìm kiếm sản phẩm..."
+                  className="flex-1 bg-transparent outline-none text-dark placeholder-dark-4 text-sm"
+                />
+                <button
+                  type="submit"
+                  aria-label="Tìm kiếm"
+                  className="flex items-center justify-center w-9 h-9 rounded-[5px] bg-blue text-white hover:bg-blue-dark ease-out duration-200"
+                >
+                  <svg className="fill-current" width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path fillRule="evenodd" clipRule="evenodd" d="M8.25 3C5.3505 3 3 5.3505 3 8.25C3 11.1495 5.3505 13.5 8.25 13.5C11.1495 13.5 13.5 11.1495 13.5 8.25C13.5 5.3505 11.1495 3 8.25 3ZM1.5 8.25C1.5 4.52208 4.52208 1.5 8.25 1.5C11.9779 1.5 15 4.52208 15 8.25C15 11.9779 11.9779 15 8.25 15C4.52208 15 1.5 11.9779 1.5 8.25Z" fill="" />
+                    <path fillRule="evenodd" clipRule="evenodd" d="M11.957 11.9571C12.2499 11.6642 12.7247 11.6642 13.0176 11.9571L16.2801 15.2196C16.573 15.5125 16.573 15.9874 16.2801 16.2803C15.9872 16.5732 15.5124 16.5732 15.2195 16.2803L11.957 13.0178C11.6641 12.7249 11.6641 12.25 11.957 11.9571Z" fill="" />
+                  </svg>
+                </button>
+              </form>
+              {/* <!-- Search Bar End --> */}
+
               <div className="rounded-lg bg-white shadow-1 pl-3 pr-2.5 py-2.5 mb-6">
                 <div className="flex items-center justify-between">
                   {/* <!-- top bar left --> */}
                   <div className="flex flex-wrap items-center gap-4">
-                    <CustomSelect options={options} />
+                    <CustomSelect
+                      options={options}
+                      value={sortBy}
+                      onChange={handleSortChange}
+                    />
 
                     <p>
-                      Showing <span className="text-dark">9 of 50</span>{" "}
-                      Products
+                      Showing <span className="text-dark">{sortedProducts.length}</span> of{" "}
+                      <span className="text-dark">{totalProducts}</span> Products
                     </p>
                   </div>
 
@@ -128,11 +324,19 @@ const ShopWithoutSidebar = () => {
                     : "flex flex-col gap-7.5"
                 }`}
               >
-                {shopData.map((item, key) =>
-                  productStyle === "grid" ? (
-                    <SingleGridItem item={item} key={key} />
-                  ) : (
-                    <SingleListItem item={item} key={key} />
+                {productsLoading ? (
+                  <p className="col-span-full text-center text-dark-4">Đang tải sản phẩm...</p>
+                ) : productsError ? (
+                  <p className="col-span-full text-center text-red">{productsError}</p>
+                ) : sortedProducts.length === 0 ? (
+                  <p className="col-span-full text-center text-dark-4">Không có sản phẩm.</p>
+                ) : (
+                  sortedProducts.map((item) =>
+                    productStyle === "grid" ? (
+                      <SingleGridItem item={item} key={item.id} />
+                    ) : (
+                      <SingleListItem item={item} key={item.id} />
+                    )
                   )
                 )}
               </div>
@@ -147,8 +351,9 @@ const ShopWithoutSidebar = () => {
                         id="paginationLeft"
                         aria-label="button for pagination left"
                         type="button"
-                        disabled
-                        className="flex items-center justify-center w-8 h-9 ease-out duration-200 rounded-[3px disabled:text-gray-4"
+                        onClick={() => handlePageChange(currentPage - 1)}
+                        disabled={currentPage === 1}
+                        className="flex items-center justify-center w-8 h-9 ease-out duration-200 rounded-[3px] hover:text-white hover:bg-blue disabled:text-gray-4"
                       >
                         <svg
                           className="fill-current"
@@ -166,74 +371,31 @@ const ShopWithoutSidebar = () => {
                       </button>
                     </li>
 
-                    <li>
-                      <a
-                        href="#"
-                        className="flex py-1.5 px-3.5 duration-200 rounded-[3px] bg-blue text-white hover:text-white hover:bg-blue"
-                      >
-                        1
-                      </a>
-                    </li>
-
-                    <li>
-                      <a
-                        href="#"
-                        className="flex py-1.5 px-3.5 duration-200 rounded-[3px] hover:text-white hover:bg-blue"
-                      >
-                        2
-                      </a>
-                    </li>
-
-                    <li>
-                      <a
-                        href="#"
-                        className="flex py-1.5 px-3.5 duration-200 rounded-[3px] hover:text-white hover:bg-blue"
-                      >
-                        3
-                      </a>
-                    </li>
-
-                    <li>
-                      <a
-                        href="#"
-                        className="flex py-1.5 px-3.5 duration-200 rounded-[3px] hover:text-white hover:bg-blue"
-                      >
-                        4
-                      </a>
-                    </li>
-
-                    <li>
-                      <a
-                        href="#"
-                        className="flex py-1.5 px-3.5 duration-200 rounded-[3px] hover:text-white hover:bg-blue"
-                      >
-                        5
-                      </a>
-                    </li>
-
-                    <li>
-                      <a
-                        href="#"
-                        className="flex py-1.5 px-3.5 duration-200 rounded-[3px] hover:text-white hover:bg-blue"
-                      >
-                        ...
-                      </a>
-                    </li>
-
-                    <li>
-                      <a
-                        href="#"
-                        className="flex py-1.5 px-3.5 duration-200 rounded-[3px] hover:text-white hover:bg-blue"
-                      >
-                        10
-                      </a>
-                    </li>
+                    {paginationItems.map((entry, index) => (
+                      <li key={`${entry}-${index}`}>
+                        {entry === "..." ? (
+                          <span className="flex py-1.5 px-3.5 duration-200 rounded-[3px]">...</span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handlePageChange(entry)}
+                            className={`flex py-1.5 px-3.5 duration-200 rounded-[3px] hover:text-white hover:bg-blue ${
+                              currentPage === entry ? "bg-blue text-white" : ""
+                            }`}
+                          >
+                            {entry}
+                          </button>
+                        )}
+                      </li>
+                    ))}
 
                     <li>
                       <button
-                        id="paginationLeft"
-                        aria-label="button for pagination left"
+                        id="paginationRight"
+                        aria-label="button for pagination right"
                         type="button"
+                        onClick={() => handlePageChange(currentPage + 1)}
+                        disabled={currentPage === totalPages}
                         className="flex items-center justify-center w-8 h-9 ease-out duration-200 rounded-[3px] hover:text-white hover:bg-blue disabled:text-gray-4"
                       >
                         <svg

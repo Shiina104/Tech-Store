@@ -73,8 +73,6 @@ export const getMyOrders = async (params?: Record<string, string>): Promise<Orde
   return Array.isArray(data) ? data : (data.results ?? []);
 };
 
-export type PagedOrders = { count: number; next: string | null; previous: string | null; results: Order[] };
-
 export const getMyOrdersPaged = async (page: number, pageSize = 10, mode: "mine" = "mine"): Promise<PagedOrders> => {
   const response = await apiClient.get("/orders/", { params: { page, page_size: pageSize, mode } });
   return response.data;

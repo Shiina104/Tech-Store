@@ -102,7 +102,7 @@ const QueueTab = forwardRef<{ refresh: () => void }>(function QueueTab(_, ref) {
 
   const handleOpenRepair = (t: QueueTicket) => {
     const params = new URLSearchParams();
-    if (t.customer_id) {params.set("customer", t.customer_id.toString());}
+    if (t.customer) {params.set("customer", t.customer.toString());}
     if (t.customer_display_name) params.set("name", t.customer_display_name);
     if (t.customer_phone) params.set("phone", t.customer_phone);
     router.push(`/receptionist/repair/create?${params.toString()}`);

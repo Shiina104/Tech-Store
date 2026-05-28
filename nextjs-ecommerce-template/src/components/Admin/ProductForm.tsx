@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { adminListCategories, AdminCategory, AdminProduct, AdminProductDetail } from "@/services/admin.api";
+import Image from "next/image";
 
 const inputCls =
   "w-full border border-gray-3 rounded-[5px] px-3 py-2 text-sm text-dark focus:outline-none focus:border-blue bg-white";

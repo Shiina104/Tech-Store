@@ -110,9 +110,12 @@ AUTH_USER_MODEL = 'users.User'
 
 # Your cloudinary credentials here
 CLOUDINARY_STORAGE = {
-    'CLOUD_NAME': '<your_cloud_name>',
-    'API_KEY': '<your_api_key>',
-    'API_SECRET': '<your_api_secret>',
+    # 'CLOUD_NAME': '<your_cloud_name>',
+    # 'API_KEY': '<your_api_key>',
+    # 'API_SECRET': '<your_api_secret>',
+    'CLOUD_NAME': 'dzdabf1q3',
+    'API_KEY': '515775758151841',
+    'API_SECRET': '9jXYNZTVg_n-CynjwrDmV-FTbl0',
 }
 # cloudinary package reads this mapping for URL generation (e.g. admin widgets).
 CLOUDINARY = {
@@ -185,8 +188,10 @@ CORS_ALLOW_CREDENTIALS = True
 
 # Email account configuration
 EMAIL_ACCOUNT = {
-    'EMAIL_HOST_USER': '<your_gmail>',
-    'EMAIL_HOST_PASSWORD': '<your_app_password>'  # App Password 16 ký tự (không dấu cách), tạo tại myaccount.google.com/apppasswords
+    # 'EMAIL_HOST_USER': '<your_gmail>',
+    # 'EMAIL_HOST_PASSWORD': '<your_app_password>'  # App Password 16 ký tự (không dấu cách), tạo tại myaccount.google.com/apppasswords
+    'EMAIL_HOST_USER': 'nqqone@gmail.com',
+    'EMAIL_HOST_PASSWORD': 'kbvcutnvrhkmrqqd'
 }
 
 # Email settings — Gmail SMTP với App Password

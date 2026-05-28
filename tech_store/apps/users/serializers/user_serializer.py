@@ -187,7 +187,6 @@ class UserRegisterSerializer(serializers.ModelSerializer):
             "first_name",
             "last_name",
             "email",
-            "phone",
         )
 
     def validate(self, data):

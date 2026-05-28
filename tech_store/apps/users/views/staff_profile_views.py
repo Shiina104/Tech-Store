@@ -1,5 +1,5 @@
 from django.db.models import Q
-from rest_framework import status, viewsets
+from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
@@ -9,12 +9,21 @@ from apps.users.serializers import StaffProfileManageSerializer
 from common.paginators import BasePaginator
 from common.perms import IsAdminOrBranchManager
 
+STAFF_ROLES = {"saler", "receptionist", "technician", "branch_manager"}
+
+SELF_EDITABLE_FIELDS = {"full_name", "gender", "birthday", "address"}
+
 
 class StaffProfileViewSet(viewsets.ModelViewSet):
     queryset = StaffProfile.objects.select_related("user", "branch").all()
     serializer_class = StaffProfileManageSerializer
     pagination_class = BasePaginator
     permission_classes = [IsAdminOrBranchManager]
+
+    def get_permissions(self):
+        if self.action in ("me", "update_me"):
+            return [permissions.IsAuthenticated()]
+        return super().get_permissions()
 
     def get_queryset(self):
         queryset = super().get_queryset()
@@ -60,8 +69,8 @@ class StaffProfileViewSet(viewsets.ModelViewSet):
         try:
             send_notification(
                 user=staff_profile.user,
-                title="Th\u00f4ng tin t\u00e0i kho\u1ea3n \u0111\u01b0\u1ee3c c\u1eadp nh\u1eadt",
-                message=f"Qu\u1ea3n l\u00fd \u0111\u00e3 c\u1eadp nh\u1eadt th\u00f4ng tin ho\u1eb7c tr\u1ea1ng th\u00e1i c\u1ee7a t\u00e0i kho\u1ea3n b\u1ea1n. Vui l\u00f2ng ki\u1ec3m tra l\u1ea1i.",
+                title="Thông tin tài khoản được cập nhật",
+                message=f"Quản lý đã cập nhật thông tin hoặc trạng thái của tài khoản bạn. Vui lòng kiểm tra lại.",
                 notification_type="system",
                 metadata={"staff_profile_id": staff_profile.id},
             )
@@ -96,8 +105,8 @@ class StaffProfileViewSet(viewsets.ModelViewSet):
         try:
             send_notification(
                 user=staff_profile.user,
-                title="T\u00e0i kho\u1ea3n b\u1ecb v\u00f4 hi\u1ec7u h\u00f3a",
-                message="T\u00e0i kho\u1ea3n nh\u00e2n vi\u00ean c\u1ee7a b\u1ea1n \u0111\u00e3 b\u1ecb t\u1ea1m kh\u00f3a. Li\u00ean h\u1ec7 qu\u1ea3n l\u00fd \u0111\u1ec3 bi\u1ebft th\u00eam chi ti\u1ebft.",
+                title="Tài khoản bị vô hiệu hóa",
+                message="Tài khoản nhân viên của bạn đã bị tạm khóa. Liên hệ quản lý để biết thêm chi tiết.",
                 notification_type="system",
                 metadata={"staff_profile_id": staff_profile.id},
             )
@@ -130,8 +139,8 @@ class StaffProfileViewSet(viewsets.ModelViewSet):
         try:
             send_notification(
                 user=staff_profile.user,
-                title="T\u00e0i kho\u1ea3n \u0111\u01b0\u1ee3c k\u00edch ho\u1ea1t tr\u1edf l\u1ea1i",
-                message="T\u00e0i kho\u1ea3n nh\u00e2n vi\u00ean c\u1ee7a b\u1ea1n \u0111\u00e3 \u0111\u01b0\u1ee3c k\u00edch ho\u1ea1t tr\u1edf l\u1ea1i. B\u1ea1n c\u00f3 th\u1ec3 \u0111\u0103ng nh\u1eadp b\u00ecnh th\u01b0\u1eddng.",
+                title="Tài khoản được kích hoạt trở lại",
+                message="Tài khoản nhân viên của bạn đã được kích hoạt trở lại. Bạn có thể đăng nhập bình thường.",
                 notification_type="system",
                 metadata={"staff_profile_id": staff_profile.id},
             )
@@ -139,3 +148,31 @@ class StaffProfileViewSet(viewsets.ModelViewSet):
             pass
 
         return Response({"message": "Staff account activated."})
+
+    @action(methods=["get"], detail=False, url_path="me")
+    def me(self, request):
+        """Return the logged-in staff user's own profile."""
+        if request.user.role not in STAFF_ROLES:
+            return Response({"error": "Chỉ dành cho nhân viên."}, status=status.HTTP_403_FORBIDDEN)
+        try:
+            profile = StaffProfile.objects.select_related("user", "branch").get(user=request.user)
+        except StaffProfile.DoesNotExist:
+            return Response({"error": "Hồ sơ nhân viên không tồn tại."}, status=status.HTTP_404_NOT_FOUND)
+        serializer = self.get_serializer(profile)
+        return Response(serializer.data)
+
+    @action(methods=["patch"], detail=False, url_path="update-me")
+    def update_me(self, request):
+        """Allow staff to update only their own editable fields."""
+        if request.user.role not in STAFF_ROLES:
+            return Response({"error": "Chỉ dành cho nhân viên."}, status=status.HTTP_403_FORBIDDEN)
+        try:
+            profile = StaffProfile.objects.select_related("user", "branch").get(user=request.user)
+        except StaffProfile.DoesNotExist:
+            return Response({"error": "Hồ sơ nhân viên không tồn tại."}, status=status.HTTP_404_NOT_FOUND)
+
+        data = {k: v for k, v in request.data.items() if k in SELF_EDITABLE_FIELDS}
+        serializer = self.get_serializer(profile, data=data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)

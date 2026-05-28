@@ -101,7 +101,7 @@ const Header = () => {
   useEffect(() => {
     if (!user) { setNotifications([]); return; }
     fetchNotifications().then(setNotifications).catch(() => {});
-  }, [user]);
+  }, [user, 5000]); // also refetch every 5 seconds for new notifications
 
   const unreadCount = notifications.filter((n) => !n.is_read).length;
 

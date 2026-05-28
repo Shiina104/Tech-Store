@@ -24,6 +24,7 @@ export type StaffProfile = {
   work_shift: string | null;
   working_start_time: string | null;
   working_end_time: string | null;
+  branch_name: string | null;
   active: boolean;
   created_at: string;
   updated_at: string;
@@ -112,6 +113,23 @@ export const resetStaffPassword = async (id: number, new_password: string): Prom
 
 export const deactivateStaff = async (id: number): Promise<void> => {
   await apiClient.post(`/staff-profiles/${id}/deactivate/`);
+};
+
+export const getMyStaffProfile = async (): Promise<StaffProfile> => {
+  const res = await apiClient.get("/staff-profiles/me/");
+  return res.data;
+};
+
+export type UpdateMyStaffProfilePayload = {
+  full_name?: string;
+  gender?: string;
+  birthday?: string;
+  address?: string;
+};
+
+export const updateMyStaffProfile = async (payload: UpdateMyStaffProfilePayload): Promise<StaffProfile> => {
+  const res = await apiClient.patch("/staff-profiles/update-me/", payload);
+  return res.data;
 };
 
 export const activateStaff = async (id: number): Promise<void> => {

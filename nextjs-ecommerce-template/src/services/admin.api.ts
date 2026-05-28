@@ -28,6 +28,24 @@ export type AdminUser = {
   is_active: boolean;
 };
 
+export type AdminStaff = {
+  id: number;
+  branch: number;
+  full_name: string;
+  gender: string;
+  birthday: string;
+  address: string;
+  department: string;
+  employment_status: string;
+  base_salary: string;
+  allowance: string;
+  bonus: string;
+  work_shift: string;
+  working_start_time: string;
+  working_end_time: string;
+  active: boolean;
+};
+
 export type AdminBranch = {
   id: number;
   name: string;
@@ -127,6 +145,22 @@ export const adminDeactivateUser = async (id: number): Promise<void> => {
 
 export const adminActivateUser = async (id: number): Promise<void> => {
   await apiClient.post(`/users/${id}/activate/`);
+};
+
+export const adminUpdateStaff = async (
+  id: number,
+  payload: Record<string, unknown>
+): Promise<AdminStaff> => {
+  const res = await apiClient.patch(`/staff-profiles/${id}/`, payload);
+  return res.data;
+};
+
+export const adminDeactivateStaff = async (id: number): Promise<void> => {
+  await apiClient.post(`/staff-profiles/${id}/deactivate/`);
+};
+
+export const adminActivateStaff = async (id: number): Promise<void> => {
+  await apiClient.post(`/staff-profiles/${id}/activate/`);
 };
 
 // ── Branches ──────────────────────────────────────────────────────────────────

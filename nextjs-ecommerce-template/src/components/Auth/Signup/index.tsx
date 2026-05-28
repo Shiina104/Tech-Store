@@ -49,7 +49,7 @@ const Signup = () => {
 
     setLoading(true);
     try {
-      const data = await authRegister({ username, email: email.trim(), password, first_name: firstName, last_name: lastName });
+      const data = await authRegister({ username, email: email.trim(), password, confirm_password: confirmPassword, first_name: firstName, last_name: lastName });
       saveTokens(data.access, data.refresh);
       saveUser(data.user);
 

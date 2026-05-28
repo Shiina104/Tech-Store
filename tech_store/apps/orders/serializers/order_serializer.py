@@ -76,7 +76,7 @@ class OrderSerializer(serializers.ModelSerializer):
         if obj.customer:
             full = f"{obj.customer.first_name} {obj.customer.last_name}".strip()
             return full or obj.customer.username
-        return "Kh\u00e1ch v\u00e3ng lai"
+        return "Khách vãng lai"
 
 
 class OrderCreateSerializer(serializers.ModelSerializer):
@@ -110,15 +110,15 @@ class OrderCreateSerializer(serializers.ModelSerializer):
 
         if not from_cart and not items:
             raise serializers.ValidationError(
-                {"items": "C\u1ea7n c\u00f3 \u00edt nh\u1ea5t 1 s\u1ea3n ph\u1ea9m ho\u1eb7c s\u1eed d\u1ee5ng from_cart=true."}
+                {"items": "Cần có ít nhất 1 sản phẩm hoặc sử dụng from_cart=true."}
             )
         if delivery_method == "delivery" and not data.get("shipping_address"):
             raise serializers.ValidationError(
-                {"shipping_address": "C\u1ea7n nh\u1eadp \u0111\u1ecba ch\u1ec9 giao h\u00e0ng khi ch\u1ecdn giao h\u00e0ng."}
+                {"shipping_address": "Cần nhập địa chỉ giao hàng khi chọn giao hàng."}
             )
         if delivery_method == "pickup" and not data.get("pickup_branch"):
             raise serializers.ValidationError(
-                {"pickup_branch": "C\u1ea7n ch\u1ecdn chi nh\u00e1nh khi ch\u1ecdn nh\u1eadn t\u1ea1i qu\u1ea7y."}
+                {"pickup_branch": "Cần chọn chi nhánh khi chọn nhận tại quầy."}
             )
         return data
 
@@ -155,11 +155,11 @@ class OrderCreateSerializer(serializers.ModelSerializer):
         if from_cart:
             if not customer:
                 raise serializers.ValidationError(
-                    {"from_cart": "C\u1ea7n c\u00f3 customer khi d\u00f9ng from_cart."}
+                    {"from_cart": "Cần có customer khi dùng from_cart."}
                 )
             cart = Cart.objects.filter(customer=customer).first()
             if not cart or not cart.cart_items.filter(active=True).exists():
-                raise serializers.ValidationError({"from_cart": "Gi\u1ecf h\u00e0ng tr\u1ed1ng."})
+                raise serializers.ValidationError({"from_cart": "Giỏ hàng trống."})
             items_data = [
                 {"product": item.product, "quantity": item.quantity, "price": item.product.selling_price}
                 for item in cart.cart_items.filter(active=True)
@@ -208,8 +208,8 @@ class OrderCreateSerializer(serializers.ModelSerializer):
         if order.customer:
             send_notification(
                 user=order.customer,
-                title="\u0110\u01a1n h\u00e0ng \u0111\u00e3 \u0111\u01b0\u1ee3c t\u1ea1o",
-                message=f"\u0110\u01a1n h\u00e0ng #{order.id} c\u1ee7a b\u1ea1n \u0111\u00e3 \u0111\u01b0\u1ee3c t\u1ea1o th\u00e0nh c\u00f4ng. T\u1ed5ng ti\u1ec1n: {order.total_amount}.",
+                title="Đơn hàng đã được tạo",
+                message=f"Đơn hàng #{order.id} của bạn đã được tạo thành công. Tổng tiền: {order.total_amount}.",
                 notification_type="order",
                 metadata={"order_id": order.id},
             )
@@ -218,7 +218,7 @@ class OrderCreateSerializer(serializers.ModelSerializer):
 
 
 class OrderUpdateSerializer(serializers.ModelSerializer):
-    """D\u00f9ng cho saler/manager PATCH \u0111\u01a1n h\u00e0ng (status, th\u00f4ng tin giao h\u00e0ng, ...)."""
+    """Dùng cho saler/manager PATCH đơn hàng (status, thông tin giao hàng, ...)."""
 
     class Meta:
         model = Order
@@ -233,11 +233,11 @@ class OrderUpdateSerializer(serializers.ModelSerializer):
         delivery_method = data.get("delivery_method") or (self.instance.delivery_method if self.instance else None)
         if delivery_method == "delivery" and "shipping_address" in data and not data["shipping_address"]:
             raise serializers.ValidationError(
-                {"shipping_address": "C\u1ea7n nh\u1eadp \u0111\u1ecba ch\u1ec9 giao h\u00e0ng."}
+                {"shipping_address": "Cần nhập địa chỉ giao hàng."}
             )
         if delivery_method == "pickup" and "pickup_branch" in data and not data["pickup_branch"]:
             raise serializers.ValidationError(
-                {"pickup_branch": "C\u1ea7n ch\u1ecdn chi nh\u00e1nh."}
+                {"pickup_branch": "Cần chọn chi nhánh khi chọn nhận tại quầy."}
             )
         return data
 

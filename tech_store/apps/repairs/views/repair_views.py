@@ -118,12 +118,12 @@ class RepairTicketViewSet(viewsets.ModelViewSet):
 
         if ticket.technician_id:
             return Response(
-                {"error": "Phi\u1ebfu n\u00e0y \u0111\u00e3 \u0111\u01b0\u1ee3c k\u1ef9 thu\u1eadt vi\u00ean kh\u00e1c nh\u1eadn"},
+                {"error": "Phiếu này đã được kỹ thuật viên khác nhận."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         if ticket.repair_status != "reception":
             return Response(
-                {"error": f"Phi\u1ebfu \u0111ang \u1edf tr\u1ea1ng th\u00e1i '{ticket.get_repair_status_display()}', kh\u00f4ng th\u1ec3 nh\u1eadn"},
+                {"error": f"Phiếu đang ở trạng thái '{ticket.get_repair_status_display()}', không thể nhận."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -141,8 +141,8 @@ class RepairTicketViewSet(viewsets.ModelViewSet):
         if ticket.customer:
             send_notification(
                 user=ticket.customer,
-                title="K\u1ef9 thu\u1eadt vi\u00ean \u0111\u00e3 nh\u1eadn phi\u1ebfu s\u1eeda ch\u1eefa",
-                message=f"Phi\u1ebfu s\u1eeda ch\u1eefa #{ticket.id} c\u1ee7a b\u1ea1n \u0111\u00e3 \u0111\u01b0\u1ee3c k\u1ef9 thu\u1eadt vi\u00ean {request.user.username} ti\u1ebfp nh\u1eadn.",
+                title="Kỹ thuật viên đã nhận phiếu sửa chữa",
+                message=f"Phiếu sửa chữa #{ticket.id} của bạn đã được kỹ thuật viên {request.user.username} tiếp nhận.",
                 notification_type="repair",
                 metadata={"repair_ticket_id": ticket.id},
             )
@@ -150,8 +150,8 @@ class RepairTicketViewSet(viewsets.ModelViewSet):
         if ticket.receptionist:
             send_notification(
                 user=ticket.receptionist,
-                title="K\u1ef9 thu\u1eadt vi\u00ean \u0111\u00e3 nh\u1eadn phi\u1ebfu",
-                message=f"K\u1ef9 thu\u1eadt vi\u00ean {request.user.username} \u0111\u00e3 nh\u1eadn phi\u1ebfu s\u1eeda ch\u1eefa #{ticket.id}.",
+                title="Kỹ thuật viên đã nhận phiếu",
+                message=f"Kỹ thuật viên {request.user.username} đã nhận phiếu sửa chữa #{ticket.id}.",
                 notification_type="repair",
                 metadata={"repair_ticket_id": ticket.id},
             )
@@ -165,13 +165,13 @@ class RepairTicketViewSet(viewsets.ModelViewSet):
 
         if ticket.repair_status != "repairing":
             return Response(
-                {"error": f"Phi\u1ebfu \u0111ang \u1edf tr\u1ea1ng th\u00e1i '{ticket.get_repair_status_display()}', kh\u00f4ng th\u1ec3 \u0111\u00e1nh d\u1ea5u s\u1eeda xong"},
+                {"error": f"Phiếu đang ở trạng thái '{ticket.get_repair_status_display()}', không thể đánh dấu sửa xong"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
         if ticket.actual_cost is None:
             return Response(
-                {"error": "Vui l\u00f2ng nh\u1eadp chi ph\u00ed th\u1ef1c t\u1ebf tr\u01b0\u1edbc khi \u0111\u00e1nh d\u1ea5u s\u1eeda xong"},
+                {"error": "Vui lòng nhập chi phí thực tế trước khi đánh dấu sửa xong"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -186,13 +186,13 @@ class RepairTicketViewSet(viewsets.ModelViewSet):
             repair_ticket=ticket, actor=request.user, action="status_change",
             old_value="repairing", new_value="repaired",
         )
-        cost_display = f"{int(float(ticket.actual_cost)):,}\u0111"
+        cost_display = f"{int(float(ticket.actual_cost)):,}đ"
 
         if ticket.receptionist:
             send_notification(
                 user=ticket.receptionist,
-                title="Phi\u1ebfu s\u1eeda ch\u1eefa \u0111\u00e3 s\u1eeda xong \u2014 c\u1ea7n b\u00e0n giao",
-                message=f"K\u1ef9 thu\u1eadt vi\u00ean {request.user.username} \u0111\u00e3 ho\u00e0n t\u1ea5t phi\u1ebfu #{ticket.id}. Chi ph\u00ed: {cost_display}. Vui l\u00f2ng b\u00e0n giao thi\u1ebft b\u1ecb cho kh\u00e1ch.",
+                title="Phiếu sửa chữa đã sửa xong — cần bàn giao",
+                message=f"Kỹ thuật viên {request.user.username} đã hoàn tất phiếu #{ticket.id}. Chi phí: {cost_display}. Vui lòng bàn giao thiết bị cho khách.",
                 notification_type="repair",
                 metadata={"repair_ticket_id": ticket.id, "repair_status": "repaired"},
             )
@@ -200,8 +200,8 @@ class RepairTicketViewSet(viewsets.ModelViewSet):
         if ticket.customer:
             send_notification(
                 user=ticket.customer,
-                title="Thi\u1ebft b\u1ecb c\u1ee7a b\u1ea1n \u0111\u00e3 s\u1eeda xong",
-                message=f"Phi\u1ebfu s\u1eeda ch\u1eefa #{ticket.id} \u0111\u00e3 ho\u00e0n t\u1ea5t. Chi ph\u00ed: {cost_display}. Vui l\u00f2ng \u0111\u1ebfn c\u1eeda h\u00e0ng nh\u1eadn thi\u1ebft b\u1ecb.",
+                title="Thiết bị của bạn đã sửa xong",
+                message=f"Phiếu sửa chữa #{ticket.id} đã hoàn tất. Chi phí: {cost_display}. Vui lòng đến cửa hàng nhận thiết bị.",
                 notification_type="repair",
                 metadata={"repair_ticket_id": ticket.id, "repair_status": "repaired", "actual_cost": str(ticket.actual_cost)},
             )
@@ -215,13 +215,13 @@ class RepairTicketViewSet(viewsets.ModelViewSet):
 
         if ticket.repair_status == "completed":
             return Response(
-                {"error": "Phi\u1ebfu \u0111\u00e3 ho\u00e0n th\u00e0nh"},
+                {"error": "Phiếu đã hoàn thành."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
         if ticket.repair_status not in ("repairing", "repaired"):
             return Response(
-                {"error": f"Phi\u1ebfu \u0111ang \u1edf tr\u1ea1ng th\u00e1i '{ticket.get_repair_status_display()}', kh\u00f4ng th\u1ec3 ho\u00e0n th\u00e0nh"},
+                {"error": f"Phiếu đang ở trạng thái '{ticket.get_repair_status_display()}', không thể hoàn thành"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -255,7 +255,7 @@ class RepairTicketViewSet(viewsets.ModelViewSet):
         """Return a customer's purchased products with warranty info for receptionist to select."""
         customer_id = request.query_params.get("customer_id")
         if not customer_id:
-            return Response({"error": "customer_id l\u00e0 b\u1eaft bu\u1ed9c"}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"error": "customer_id là bắt buộc"}, status=status.HTTP_400_BAD_REQUEST)
 
         from apps.orders.models import Warranty
 
@@ -284,7 +284,7 @@ class RepairTicketViewSet(viewsets.ModelViewSet):
         new_status = request.data.get("new_status")
 
         if new_status not in dict(RepairTicket.REPAIR_STATUS_CHOICES):
-            return Response({"error": "Tr\u1ea1ng th\u00e1i kh\u00f4ng h\u1ee3p l\u1ec7"}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"error": "Trạng thái không hợp lệ"}, status=status.HTTP_400_BAD_REQUEST)
 
         old_status = ticket.repair_status
         ticket.repair_status = new_status
@@ -307,13 +307,13 @@ class RepairTicketViewSet(viewsets.ModelViewSet):
         if ticket.customer:
             send_notification(
                 user=ticket.customer,
-                title="C\u1eadp nh\u1eadt tr\u1ea1ng th\u00e1i s\u1eeda ch\u1eefa",
-                message=f"Phi\u1ebfu s\u1eeda ch\u1eefa #{ticket.id} c\u1ee7a b\u1ea1n hi\u1ec7n \u0111ang \u1edf tr\u1ea1ng th\u00e1i: {status_label}.",
+                title="Cập nhật trạng thái sửa chữa",
+                message=f"Phiếu sửa chữa #{ticket.id} của bạn hiện đang ở trạng thái: {status_label}.",
                 notification_type="repair",
                 metadata={"repair_ticket_id": ticket.id, "repair_status": new_status},
             )
 
-        return Response({"message": "C\u1eadp nh\u1eadt tr\u1ea1ng th\u00e1i th\u00e0nh c\u00f4ng"})
+        return Response({"message": "Cập nhật trạng thái thành công"})
 
     @action(methods=["post"], detail=True, url_path="update-payment-status")
     def update_payment_status(self, request, pk=None):
@@ -321,7 +321,7 @@ class RepairTicketViewSet(viewsets.ModelViewSet):
         new_status = request.data.get("status")
 
         if new_status not in dict(RepairTicket.PAYMENT_STATUS_CHOICES):
-            return Response({"error": "Tr\u1ea1ng th\u00e1i kh\u00f4ng h\u1ee3p l\u1ec7"}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"error": "Trạng thái không hợp lệ"}, status=status.HTTP_400_BAD_REQUEST)
 
         prev_payment_status = ticket.payment_status
         ticket.payment_status = new_status
@@ -341,8 +341,8 @@ class RepairTicketViewSet(viewsets.ModelViewSet):
                 if ticket.customer:
                     send_notification(
                         user=ticket.customer,
-                        title="Phi\u1ebfu s\u1eeda ch\u1eefa \u0111\u00e3 ho\u00e0n th\u00e0nh",
-                        message=f"Phi\u1ebfu s\u1eeda ch\u1eefa #{ticket.id} \u0111\u00e3 \u0111\u01b0\u1ee3c thanh to\u00e1n v\u00e0 ho\u00e0n th\u00e0nh. C\u1ea3m \u01a1n b\u1ea1n \u0111\u00e3 s\u1eed d\u1ee5ng d\u1ecbch v\u1ee5!",
+                        title="Phiếu sửa chữa đã hoàn thành",
+                        message=f"Phiếu sửa chữa #{ticket.id} đã được thanh toán và hoàn thành. Cảm ơn bạn đã sử dụng dịch vụ!",
                         notification_type="repair",
                         metadata={"repair_ticket_id": ticket.id, "repair_status": "completed"},
                     )
@@ -360,7 +360,7 @@ class RepairTicketViewSet(viewsets.ModelViewSet):
                         product_id=product_id,
                         defaults={"order": None},
                     )
-        return Response({"message": "C\u1eadp nh\u1eadt tr\u1ea1ng th\u00e1i thanh to\u00e1n th\u00e0nh c\u00f4ng"})
+        return Response({"message": "Cập nhật trạng thái thanh toán thành công"})
 
     @action(methods=["get"], detail=False, url_path=r"queue/(?P<branch_id>[^/.]+)")
     def current_queue(self, request, branch_id):
@@ -439,8 +439,8 @@ class WorkLogViewSet(viewsets.ModelViewSet):
             if repair_ticket.customer:
                 send_notification(
                     user=repair_ticket.customer,
-                    title="Phi\u1ebfu s\u1eeda ch\u1eefa ho\u00e0n th\u00e0nh",
-                    message=f"Phi\u1ebfu s\u1eeda ch\u1eefa #{repair_ticket.id} c\u1ee7a b\u1ea1n \u0111\u00e3 \u0111\u01b0\u1ee3c ho\u00e0n th\u00e0nh.",
+                    title="Phiếu sửa chữa hoàn thành",
+                    message=f"Phiếu sửa chữa #{repair_ticket.id} của bạn đã được hoàn thành.",
                     notification_type="repair",
                     metadata={"repair_ticket_id": repair_ticket.id, "repair_status": "completed"},
                 )

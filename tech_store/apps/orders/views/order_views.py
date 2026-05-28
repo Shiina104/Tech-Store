@@ -96,11 +96,11 @@ class OrderViewSet(viewsets.ModelViewSet):
 
     @action(methods=["patch"], detail=True, url_path="update")
     def update_order(self, request, pk=None):
-        """Saler/manager c\u1eadp nh\u1eadt th\u00f4ng tin \u0111\u01a1n h\u00e0ng (status, giao h\u00e0ng, ...)."""
+        """Saler/manager cập nhật thông tin đơn hàng (status, giao hàng, ...)."""
         order = self.get_object()
 
         if request.user.role == "customer":
-            return Response({"error": "Kh\u00f4ng c\u00f3 quy\u1ec1n"}, status=status.HTTP_403_FORBIDDEN)
+            return Response({"error": "Không có quyền"}, status=status.HTTP_403_FORBIDDEN)
 
         serializer = OrderUpdateSerializer(order, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
@@ -109,20 +109,21 @@ class OrderViewSet(viewsets.ModelViewSet):
         serializer.save()
         order.refresh_from_db()
 
-        # N\u1ebfu v\u1eeba chuy\u1ec3n sang paid, t\u1ea1o b\u1ea3o h\u00e0nh
+        # Nếu vừa chuyển sang paid, tạo bảo hành
         if prev_payment_status != "paid" and order.payment_status == "paid":
             create_order_invoice(order, staff=request.user, amount_paid=None)
             for item in order.order_items.all():
-                Warranty.objects.get_or_create(
-                    order=order,
-                    product=item.product,
-                    defaults={"end_date": timezone.now() + timedelta(days=item.product.warranty_period * 30)},
-                )
+                for i in range(item.quantity):
+                    Warranty.objects.get_or_create(
+                        order=order,
+                        product=item.product,
+                        defaults={"end_date": timezone.now() + timedelta(days=item.product.warranty_period * 30)},
+                    )
             if order.customer:
                 send_notification(
                     user=order.customer,
-                    title="X\u00e1c nh\u1eadn thanh to\u00e1n",
-                    message=f"\u0110\u01a1n h\u00e0ng #{order.id} \u0111\u00e3 \u0111\u01b0\u1ee3c x\u00e1c nh\u1eadn thanh to\u00e1n. B\u1ea3o h\u00e0nh \u0111\u00e3 k\u00edch ho\u1ea1t.",
+                    title="Xác nhận thanh toán",
+                    message=f"Đơn hàng #{order.id} đã được xác nhận thanh toán. Bảo hành đã kích hoạt.",
                     notification_type="order",
                     metadata={"order_id": order.id},
                 )
@@ -132,8 +133,8 @@ class OrderViewSet(viewsets.ModelViewSet):
             label = dict(Order.SHIPPING_STATUS_CHOICES).get(order.shipping_status, order.shipping_status)
             send_notification(
                 user=order.customer,
-                title="Tr\u1ea1ng th\u00e1i v\u1eadn chuy\u1ec3n \u0111\u00e3 c\u1eadp nh\u1eadt",
-                message=f"\u0110\u01a1n h\u00e0ng #{order.id}: {label}.",
+                title="Trạng thái vận chuyển đã cập nhật",
+                message=f"Đơn hàng #{order.id}: {label}.",
                 notification_type="order",
                 metadata={"order_id": order.id},
             )
@@ -145,10 +146,10 @@ class OrderViewSet(viewsets.ModelViewSet):
         order = self.get_object()
 
         if request.user.role == "customer" and order.customer_id != request.user.id:
-            return Response({"error": "B\u1ea1n kh\u00f4ng c\u00f3 quy\u1ec1n h\u1ee7y \u0111\u01a1n h\u00e0ng n\u00e0y"}, status=status.HTTP_403_FORBIDDEN)
+            return Response({"error": "Bạn không có quyền hủy đơn hàng này"}, status=status.HTTP_403_FORBIDDEN)
 
         if order.payment_status != "unpaid":
-            return Response({"error": "Ch\u1ec9 c\u00f3 th\u1ec3 h\u1ee7y \u0111\u01a1n h\u00e0ng ch\u01b0a thanh to\u00e1n"}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"error": "Chỉ có thể hủy đơn hàng chưa thanh toán"}, status=status.HTTP_400_BAD_REQUEST)
 
         order.status = "cancelled"
         order.payment_status = "cancelled"
@@ -169,13 +170,13 @@ class OrderViewSet(viewsets.ModelViewSet):
         if order.customer:
             send_notification(
                 user=order.customer,
-                title="\u0110\u01a1n h\u00e0ng \u0111\u00e3 b\u1ecb h\u1ee7y",
-                message=f"\u0110\u01a1n h\u00e0ng #{order.id} c\u1ee7a b\u1ea1n \u0111\u00e3 b\u1ecb h\u1ee7y.",
+                title="Đơn hàng đã bị hủy",
+                message=f"Đơn hàng #{order.id} của bạn đã bị hủy.",
                 notification_type="order",
                 metadata={"order_id": order.id},
             )
 
-        return Response({"message": "\u0110\u00e3 h\u1ee7y \u0111\u01a1n h\u00e0ng"})
+        return Response({"message": "Đã hủy đơn hàng"})
 
     @action(methods=["post"], detail=True, url_path="accept")
     def accept_order(self, request, pk=None):
@@ -184,13 +185,13 @@ class OrderViewSet(viewsets.ModelViewSet):
         order = get_object_or_404(Order, pk=pk, active=True)
 
         if request.user.role not in ["saler", "branch_manager", "admin"]:
-            return Response({"error": "B\u1ea1n kh\u00f4ng c\u00f3 quy\u1ec1n nh\u1eadn \u0111\u01a1n h\u00e0ng"}, status=status.HTTP_403_FORBIDDEN)
+            return Response({"error": "Bạn không có quyền nhận đơn hàng"}, status=status.HTTP_403_FORBIDDEN)
 
         if order.saler_id:
-            return Response({"error": "\u0110\u01a1n h\u00e0ng n\u00e0y \u0111\u00e3 \u0111\u01b0\u1ee3c nh\u1eadn b\u1edfi nh\u00e2n vi\u00ean kh\u00e1c"}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"error": "Đơn hàng này đã được nhận bởi nhân viên khác"}, status=status.HTTP_400_BAD_REQUEST)
 
         if request.user.role == "saler" and not request.user.branch:
-            return Response({"error": "Nh\u00e2n vi\u00ean b\u00e1n h\u00e0ng ch\u01b0a c\u00f3 chi nh\u00e1nh \u0111\u1ec3 nh\u1eadn \u0111\u01a1n"}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"error": "Nhân viên bán hàng chưa có chi nhánh để nhận đơn"}, status=status.HTTP_400_BAD_REQUEST)
 
         order.saler = request.user
         order.status = "accepted"
@@ -211,23 +212,23 @@ class OrderViewSet(viewsets.ModelViewSet):
         if order.customer:
             send_notification(
                 user=order.customer,
-                title="\u0110\u01a1n h\u00e0ng \u0111\u00e3 \u0111\u01b0\u1ee3c nh\u1eadn",
-                message=f"\u0110\u01a1n h\u00e0ng #{order.id} \u0111\u00e3 \u0111\u01b0\u1ee3c nh\u00e2n vi\u00ean {request.user.username} ti\u1ebfp nh\u1eadn.",
+                title="Đơn hàng đã được nhận",
+                message=f"Đơn hàng #{order.id} đã được nhân viên {request.user.username} tiếp nhận.",
                 notification_type="order",
                 metadata={"order_id": order.id, "saler_id": request.user.id},
             )
 
-        return Response({"message": "\u0110\u00e3 nh\u1eadn \u0111\u01a1n h\u00e0ng", "saler_id": request.user.id})
+        return Response({"message": "Đã nhận đơn hàng", "saler_id": request.user.id})
 
     @action(methods=["post"], detail=True, url_path="confirm-payment")
     def confirm_payment(self, request, pk=None):
         order = self.get_object()
 
         if request.user.role == "customer":
-            return Response({"error": "Kh\u00f4ng c\u00f3 quy\u1ec1n"}, status=status.HTTP_403_FORBIDDEN)
+            return Response({"error": "Không có quyền"}, status=status.HTTP_403_FORBIDDEN)
 
         if order.payment_status != "unpaid":
-            return Response({"error": "\u0110\u01a1n h\u00e0ng \u0111\u00e3 \u0111\u01b0\u1ee3c thanh to\u00e1n ho\u1eb7c \u0111\u00e3 h\u1ee7y"}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"error": "Đơn hàng đã được thanh toán hoặc đã hủy"}, status=status.HTTP_400_BAD_REQUEST)
 
         amount_paid = request.data.get("amount_paid")
 
@@ -251,13 +252,13 @@ class OrderViewSet(viewsets.ModelViewSet):
         if order.customer:
             send_notification(
                 user=order.customer,
-                title="X\u00e1c nh\u1eadn thanh to\u00e1n th\u00e0nh c\u00f4ng",
-                message=f"\u0110\u01a1n h\u00e0ng #{order.id} \u0111\u00e3 \u0111\u01b0\u1ee3c x\u00e1c nh\u1eadn thanh to\u00e1n. B\u1ea3o h\u00e0nh \u0111\u00e3 \u0111\u01b0\u1ee3c k\u00edch ho\u1ea1t.",
+                title="Xác nhận thanh toán thành công",
+                message=f"Đơn hàng #{order.id} đã được xác nhận thanh toán. Bảo hành đã được kích hoạt.",
                 notification_type="order",
                 metadata={"order_id": order.id},
             )
 
-        return Response({"message": "X\u00e1c nh\u1eadn thanh to\u00e1n th\u00e0nh c\u00f4ng"})
+        return Response({"message": "Xác nhận thanh toán thành công"})
 
     @action(methods=["post"], detail=True, url_path="update-shipping-status")
     def update_shipping_status(self, request, pk=None):
@@ -266,12 +267,12 @@ class OrderViewSet(viewsets.ModelViewSet):
         tracking_number = request.data.get("tracking_number")
 
         if request.user.role == "customer":
-            return Response({"error": "Kh\u00f4ng c\u00f3 quy\u1ec1n"}, status=status.HTTP_403_FORBIDDEN)
+            return Response({"error": "Không có quyền"}, status=status.HTTP_403_FORBIDDEN)
 
         valid_statuses = dict(Order.SHIPPING_STATUS_CHOICES).keys()
         if not new_status or new_status not in valid_statuses:
             return Response(
-                {"error": f"shipping_status kh\u00f4ng h\u1ee3p l\u1ec7. C\u00e1c gi\u00e1 tr\u1ecb h\u1ee3p l\u1ec7: {list(valid_statuses)}"},
+                {"error": f"shipping_status không hợp lệ. Các giá trị hợp lệ: {list(valid_statuses)}"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -289,19 +290,19 @@ class OrderViewSet(viewsets.ModelViewSet):
         if order.customer:
             send_notification(
                 user=order.customer,
-                title="Tr\u1ea1ng th\u00e1i v\u1eadn chuy\u1ec3n \u0111\u00e3 c\u1eadp nh\u1eadt",
-                message=f"\u0110\u01a1n h\u00e0ng #{order.id} hi\u1ec7n \u0111ang \u1edf tr\u1ea1ng th\u00e1i: {status_label}."
-                        + (f" M\u00e3 v\u1eadn \u0111\u01a1n: {tracking_number}." if tracking_number else ""),
+                title="Trạng thái vận chuyển đã cập nhật",
+                message=f"Đơn hàng #{order.id} hiện đang ở trạng thái: {status_label}."
+                        + (f" Mã vận đơn: {tracking_number}." if tracking_number else ""),
                 notification_type="order",
                 metadata={"order_id": order.id, "shipping_status": new_status},
             )
 
-        return Response({"message": f"\u0110\u00e3 c\u1eadp nh\u1eadt tr\u1ea1ng th\u00e1i v\u1eadn chuy\u1ec3n: {status_label}"})
+        return Response({"message": f"Đã cập nhật trạng thái vận chuyển: {status_label}"})
 
     @action(methods=["get"], detail=False, url_path=r"history/(?P<customer_id>[^/.]+)")
     def customer_history(self, request, customer_id=None):
         if request.user.role == "customer" and str(request.user.id) != customer_id:
-            return Response({"error": "Kh\u00f4ng c\u00f3 quy\u1ec1n"}, status=status.HTTP_403_FORBIDDEN)
+            return Response({"error": "Không có quyền"}, status=status.HTTP_403_FORBIDDEN)
         orders = self.get_queryset().filter(customer_id=customer_id)
         page = self.paginate_queryset(orders)
         serializer = self.get_serializer(page, many=True)

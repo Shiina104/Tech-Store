@@ -296,16 +296,16 @@ class UserViewSet(viewsets.ModelViewSet):
         instance = self.get_object()
         instance.is_active = False
         instance.save(update_fields=["is_active"])
-        return Response({"message": "\u0110\u00e3 v\u00f4 hi\u1ec7u ho\u00e1 t\u00e0i kho\u1ea3n."})
+        return Response({"message": "Đã vô hiệu hóa tài khoản."})
 
     @action(methods=["post"], detail=True, url_path="activate")
     def activate(self, request, pk=None):
         instance = User.objects.filter(pk=pk).first()
         if not instance:
-            return Response({"error": "Kh\u00f4ng t\u00ecm th\u1ea5y ng\u01b0\u1eddi d\u00f9ng."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"error": "Không tìm thấy người dùng."}, status=status.HTTP_404_NOT_FOUND)
         instance.is_active = True
         instance.save(update_fields=["is_active"])
-        return Response({"message": "\u0110\u00e3 k\u00edch ho\u1ea1t t\u00e0i kho\u1ea3n."})
+        return Response({"message": "Đã kích hoạt tài khoản."})
 
     def create(self, request, *args, **kwargs):
         # Allow admin to create customers directly
@@ -424,10 +424,10 @@ class BranchViewSet(viewsets.ModelViewSet):
     def activate(self, request, pk=None):
         instance = Branch.objects.filter(pk=pk).first()
         if not instance:
-            return Response({"error": "Kh\u00f4ng t\u00ecm th\u1ea5y chi nh\u00e1nh."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"error": "Không tìm thấy chi nhánh."}, status=status.HTTP_404_NOT_FOUND)
         instance.active = True
         instance.save(update_fields=["active"])
-        return Response({"message": "\u0110\u00e3 k\u00edch ho\u1ea1t chi nh\u00e1nh."})
+        return Response({"message": "Đã kích hoạt chi nhánh."})
 
 
 @api_view(["GET"])
@@ -454,26 +454,26 @@ def contact_branch(request):
     last_name = str(data.get("last_name", "")).strip()
     sender_email = str(data.get("email", "")).strip()
     phone = str(data.get("phone", "")).strip()
-    subject = str(data.get("subject", "")).strip() or "Li\u00ean h\u1ec7 kh\u00e1ch h\u00e0ng"
+    subject = str(data.get("subject", "")).strip() or "Liên hệ khách hàng"
     message = str(data.get("message", "")).strip()
 
     # Validation
     errors = {}
     if not first_name:
-        errors["first_name"] = "Vui l\u00f2ng nh\u1eadp h\u1ecd."
+        errors["first_name"] = "Vui lòng nhập họ."
     if not last_name:
-        errors["last_name"] = "Vui l\u00f2ng nh\u1eadp t\u00ean."
+        errors["last_name"] = "Vui lòng nhập tên."
     if not sender_email:
-        errors["email"] = "Vui l\u00f2ng nh\u1eadp email."
+        errors["email"] = "Vui lòng nhập email."
     else:
         try:
             validate_email(sender_email)
         except ValidationError:
-            errors["email"] = "Email kh\u00f4ng h\u1ee3p l\u1ec7."
+            errors["email"] = "Email không hợp lệ."
     if not message:
-        errors["message"] = "Vui l\u00f2ng nh\u1eadp n\u1ed9i dung."
+        errors["message"] = "Vui lòng nhập nội dung."
     if not branch_id:
-        errors["branch_id"] = "Vui l\u00f2ng ch\u1ecdn chi nh\u00e1nh."
+        errors["branch_id"] = "Vui lòng chọn chi nhánh."
 
     if errors:
         return Response({"errors": errors}, status=status.HTTP_400_BAD_REQUEST)
@@ -481,18 +481,18 @@ def contact_branch(request):
     try:
         branch = Branch.objects.get(pk=branch_id, active=True)
     except Branch.DoesNotExist:
-        return Response({"error": "Chi nh\u00e1nh kh\u00f4ng t\u1ed3n t\u1ea1i."}, status=status.HTTP_404_NOT_FOUND)
+        return Response({"error": "Chi nhánh không tồn tại."}, status=status.HTTP_404_NOT_FOUND)
 
     recipient = branch.email
     if not recipient:
-        return Response({"error": "Chi nh\u00e1nh n\u00e0y ch\u01b0a c\u00f3 email li\u00ean h\u1ec7."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"error": "Chi nhánh này chưa có email liên hệ."}, status=status.HTTP_400_BAD_REQUEST)
 
     full_name = f"{first_name} {last_name}"
     body = (
-        f"H\u1ecd t\u00ean: {full_name}\n"
+        f"Họ tên: {full_name}\n"
         f"Email: {sender_email}\n"
-        f"S\u1ed1 \u0111i\u1ec7n tho\u1ea1i: {phone or 'Kh\u00f4ng c\u00f3'}\n\n"
-        f"N\u1ed9i dung:\n{message}"
+        f"Số điện thoại: {phone or 'Không có'}\n\n"
+        f"Nội dung:\n{message}"
     )
 
     try:
@@ -504,9 +504,9 @@ def contact_branch(request):
         )
         email.send(fail_silently=False)
     except Exception as exc:
-        return Response({"error": f"Kh\u00f4ng g\u1eedi \u0111\u01b0\u1ee3c email: {exc}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        return Response({"error": f"Không gửi được email: {exc}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-    return Response({"message": "G\u1eedi th\u00e0nh c\u00f4ng!"})
+    return Response({"message": "Gửi thành công!"})
 
 
 @api_view(["GET"])

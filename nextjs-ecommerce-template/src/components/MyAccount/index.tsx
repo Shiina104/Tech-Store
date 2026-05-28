@@ -4,6 +4,9 @@ import { useRouter } from "next/navigation";
 import Breadcrumb from "../Common/Breadcrumb";
 import Image from "next/image";
 import AddressModal from "./AddressModal";
+import StaffProfileCard from "./StaffProfileCard";
+
+const STAFF_ROLES = ["saler", "receptionist", "technician", "branch_manager"];
 import Orders from "../Orders";
 import Warranties from "../Warranties";
 import RepairTickets from "../RepairTickets";
@@ -533,6 +536,9 @@ const MyAccount = ({ defaultTab = "dashboard" }: { defaultTab?: string }) => {
                 </div>
               </div>
 
+              {STAFF_ROLES.includes(user?.role ?? "") ? (
+                <StaffProfileCard />
+              ) : (
               <div className="xl:max-w-[370px] w-full bg-white shadow-1 rounded-xl">
                 <div className="flex items-center justify-between py-5 px-4 sm:pl-7.5 sm:pr-6 border-b border-gray-3">
                   <p className="font-medium text-xl text-dark">
@@ -666,6 +672,7 @@ const MyAccount = ({ defaultTab = "dashboard" }: { defaultTab?: string }) => {
                   </div>
                 </div>
               </div>
+              )}
             </div>
             {/* <!-- addresses tab content end -->
 

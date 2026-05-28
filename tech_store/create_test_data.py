@@ -39,7 +39,7 @@ def create_branches(n=3):
 
     for i in range(n):
         branch, created = Branch.objects.get_or_create(
-            name=f'Chi nhánh {i + 1} - {fake.address()}, {fake.city()}',
+            name=f'Chi nhánh {i + 1} - {fake.address()}',
             defaults={
                 'address': fake.address(),
                 'phone': fake.phone_number()[:10],  # Giới hạn 10 số

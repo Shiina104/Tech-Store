@@ -41,10 +41,10 @@ class CategoryViewSet(viewsets.ModelViewSet):
     def activate(self, request, pk=None):
         instance = Category.objects.filter(pk=pk).first()
         if not instance:
-            return Response({"error": "Kh\u00f4ng t\u00ecm th\u1ea5y danh m\u1ee5c."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"error": "Không tìm thấy danh mục."}, status=status.HTTP_404_NOT_FOUND)
         instance.active = True
         instance.save(update_fields=["active"])
-        return Response({"message": "\u0110\u00e3 k\u00edch ho\u1ea1t danh m\u1ee5c."})
+        return Response({"message": "Đã kích hoạt danh mục."})
 
 
 class ProductViewSet(viewsets.ModelViewSet):
@@ -82,10 +82,10 @@ class ProductViewSet(viewsets.ModelViewSet):
     def activate(self, request, pk=None):
         instance = Product.objects.filter(pk=pk).first()
         if not instance:
-            return Response({"error": "Kh\u00f4ng t\u00ecm th\u1ea5y s\u1ea3n ph\u1ea9m."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"error": "Không tìm thấy sản phẩm."}, status=status.HTTP_404_NOT_FOUND)
         instance.active = True
         instance.save(update_fields=["active"])
-        return Response({"message": "\u0110\u00e3 k\u00edch ho\u1ea1t s\u1ea3n ph\u1ea9m."})
+        return Response({"message": "Đã kích hoạt sản phẩm."})
 
     def _parse_json_list(self, raw_value, field_name):
         if raw_value in (None, ""):

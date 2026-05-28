@@ -14,9 +14,10 @@ import {
 type Props = {
   productId?: number;
   productName?: string;
+  currentQty?: number;
 };
 
-const ImportStock = ({ productId, productName }: Props) => {
+const ImportStock = ({ productId, productName, currentQty }: Props) => {
   const router = useRouter();
   const currentUser = getStoredUser();
   const branchId = currentUser?.staff_profile?.branch as number | undefined;
@@ -182,6 +183,11 @@ const ImportStock = ({ productId, productName }: Props) => {
                     <span className="text-gray-500">Tồn kho hiện tại</span>
                     <span className="text-2xl font-black text-dark">{currentStock.quantity}</span>
                   </div>
+                ) : currentQty !== undefined ? (
+                  <div className="flex items-center justify-between">
+                    <span className="text-gray-500">Tồn kho hiện tại</span>
+                    <span className="text-2xl font-black text-dark">{currentQty}</span>
+                  </div>
                 ) : (
                   <p className="text-gray-400 text-xs">Chưa có tồn kho tại chi nhánh này — sẽ tạo mới khi nhập.</p>
                 )}
@@ -199,10 +205,10 @@ const ImportStock = ({ productId, productName }: Props) => {
                 placeholder="Nhập số lượng..."
                 className={inputClass}
               />
-              {currentStock && quantity !== "" && (
+              {(currentStock || currentQty !== undefined) && quantity !== "" && (
                 <div className="flex gap-4 mt-1.5 text-xs">
                   <span className="text-green-600">
-                    Sau nhập: <strong>{currentStock.quantity + Number(quantity)}</strong>
+                    Sau nhập: <strong>{(currentStock?.quantity ?? currentQty ?? 0) + Number(quantity)}</strong>
                   </span>
                   <span className="text-gray-500">
                     Sau cập nhật: <strong>{Number(quantity)}</strong>
